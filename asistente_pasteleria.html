@@ -1708,7 +1708,6 @@ function renderStock(filterQ) {
     html += `<div class="stock-section-title">${sec.label}</div>`;
     for (const r of items) {
       const s = getStock(r.name);
-      const sal = salonState[r.name];
       html += `<div class="stock-card">
         <div class="stock-card-header">
           <div>
@@ -1718,13 +1717,13 @@ function renderStock(filterQ) {
         </div>
         <div class="stock-depositos">
           ${['local','heladera','freezer','estante'].map(dep => {
-            const enSalon = dep === 'local' && sal;
-            const val = enSalon ? (+sal.cantidad || 0) : (s[dep] || 0);
+            // Lo que hay en el Salón se ve una sola vez, arriba, por artículo del local.
+            // Acá "local" es solo lo mandado al Salón que todavía no confirmaron.
+            const val = s[dep] || 0;
             return `
             <div class="stock-dep-cell">
-              <div class="dep-label">${enSalon ? '🏪 En el Salón' : depIcon(dep) + ' ' + depLabel(dep)}</div>
-              <div class="dep-val ${val > 0 ? 'has-stock' : ''}">${enSalon ? fmtCant(val, sal.unidad) : val}</div>
-              ${enSalon && s.local > 0 ? `<div style="font-size:10px;opacity:.75">+${s.local} en camino</div>` : ''}
+              <div class="dep-label">${dep === 'local' ? '🚚 En camino al Salón' : depIcon(dep) + ' ' + depLabel(dep)}</div>
+              <div class="dep-val ${val > 0 ? 'has-stock' : ''}">${val}</div>
               <div class="stock-dep-btns">
                 <button class="stock-dep-btn minus" onclick="adjustStock('${r.name}','${dep}',-1)">−</button>
                 <button class="stock-dep-btn plus" onclick="adjustStock('${r.name}','${dep}',1)">+</button>
