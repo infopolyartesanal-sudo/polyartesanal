@@ -946,6 +946,7 @@ async function syncStockDesdeBase() {
   stockState = nuevo; _stockBase = _copiaStock(nuevo);
   try { localStorage.setItem(STOCK_KEY, JSON.stringify(stockState)); } catch (e) {}
   if (cambio) { try { renderStock(); } catch (e) {} try { checkStockAlerts(); } catch (e) {} }
+  try { cargarStockSalon(); } catch (e) {}
 }
 
 async function sbLog(sector, tipo, descripcion, cantidad=null, productoId=null, unidad=null) {
@@ -992,6 +993,28 @@ let apiKey = '';
 let currentRecipe = null;
 let checklistState = {};
 let stockState = {}; // { recipeName: { local, heladera, freezer, estante } }
+// Stock real en el Salón de los productos de Pastelería: { recipeName: { codigo, salon, cantidad, minimo, unidad } }
+// "local" en stockState = lo mandado al Salón que todavía no confirmaron (en camino).
+let salonState = {};
+async function cargarStockSalon() {
+  try {
+    const nombres = (recipes || []).map(r => r.name).filter(Boolean);
+    if (!nombres.length) return;
+    const r = await rpcStock('pasteleria_salon_stock', { p_nombres: nombres });
+    if (r && typeof r === 'object') {
+      const cambio = JSON.stringify(r) !== JSON.stringify(salonState);
+      salonState = r;
+      if (cambio) { try { renderStock(); } catch (e) {} try { checkStockAlerts(); } catch (e) {} }
+    }
+  } catch (e) { console.warn('cargarStockSalon:', e); }
+}
+// Total disponible de una receta: lo guardado en Pastelería + lo que hay en el Salón (o en camino si no está vinculado)
+function totalDisponible(name) {
+  const s = stockState[name] || { local:0, heladera:0, freezer:0, estante:0 };
+  const sal = salonState[name];
+  return (+s.heladera || 0) + (+s.freezer || 0) + (+s.estante || 0) + (sal ? (+sal.cantidad || 0) + (+s.local || 0) : (+s.local || 0));
+}
+function fmtCant(q, u) { q = Math.round((+q || 0) * 1000) / 1000; return u === 'kg' ? q.toLocaleString('es-AR') + ' kg' : String(q); }
 
 // ── HELPERS UI ────────────────────────────────────
 function setStatus(msg, color) {
@@ -1157,9 +1180,9 @@ function updateAlertUI(alerts, tabId, title) {
 function checkStockAlerts() {
   const alerts = [];
   for (const r of recipes) {
-    const s = stockState[r.name];
-    const total = s ? (s.local + s.heladera + s.freezer + s.estante) : 0;
-    if (total === 0) alerts.push(r.name + ': sin stock en ningún depósito');
+    if ((r.deposito || 'local') === 'pedido') continue;
+    const total = totalDisponible(r.name);
+    if (total === 0) alerts.push(r.name + (salonState[r.name] ? ': sin stock en el Salón ni guardado' : ': sin stock en ningún depósito'));
   }
   updateAlertUI(alerts, 'tab-stock', '⚠️ Productos sin stock:');
 }
@@ -1368,7 +1391,7 @@ function switchTab(name) {
   const _panel = document.getElementById('panel-' + name);
   if (_tab) _tab.classList.add('active');
   if (_panel) _panel.classList.add('active');
-  if (name === 'stock') { renderStock(); checkStockAlerts(); }
+  if (name === 'stock') { renderStock(); checkStockAlerts(); cargarStockSalon(); }
   if (name === 'pedidos' && typeof loadPedidosPasteleria === 'function') loadPedidosPasteleria();
   if (name === 'log') renderLog();
 }
@@ -1642,6 +1665,35 @@ function renderStock(filterQ) {
   }
 
   let html = '';
+  // ── Stock local de Pastelería: lo que queda en el Salón, por prioridad ──
+  const arts = {};
+  for (const r of recipes) {
+    const sal = salonState[r.name];
+    if (!sal) continue;
+    const a = arts[sal.codigo] || (arts[sal.codigo] = { nombre: sal.salon, cantidad: +sal.cantidad || 0, minimo: +sal.minimo || 0, unidad: sal.unidad, recetas: [], camino: 0 });
+    a.recetas.push(r.name); a.camino += (+getStock(r.name).local || 0);
+  }
+  const lista = Object.values(arts).map(a => {
+    const lim = a.minimo > 0 ? a.minimo : (a.unidad === 'kg' ? 1 : 3);
+    a.nivel = a.cantidad <= 0 ? 0 : (a.cantidad <= lim ? 1 : 2);
+    return a;
+  }).sort((x, y) => x.nivel - y.nivel || x.cantidad - y.cantidad);
+  if (lista.length) {
+    const col = ['#E24B4A', '#E0A82E', '#5DCAA5'], txt = ['Sin stock', 'Reponer', 'OK'];
+    html += `<div class="stock-section-title">🏪 Stock local de Pastelería (en el Salón)</div>`;
+    html += lista.map(a => `<div class="stock-card" style="border-left:5px solid ${col[a.nivel]}">
+        <div class="stock-card-header" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div>
+            <div class="stock-card-name">${a.nombre}</div>
+            <div class="stock-card-rendimiento">${a.recetas.join(' · ')}${a.minimo > 0 ? ' · mínimo ' + fmtCant(a.minimo, a.unidad) : ''}${a.camino > 0 ? ' · +' + a.camino + ' en camino' : ''}</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:20px;font-weight:700">${fmtCant(a.cantidad, a.unidad)}</div>
+            <div style="font-size:11px;color:${col[a.nivel]};font-weight:600">${txt[a.nivel]}</div>
+          </div>
+        </div>
+      </div>`).join('');
+  }
   const sections = [
     { key: 'heladera', label: '❄️ Heladera' },
     { key: 'freezer',  label: '🧊 Freezer' },
@@ -1656,7 +1708,7 @@ function renderStock(filterQ) {
     html += `<div class="stock-section-title">${sec.label}</div>`;
     for (const r of items) {
       const s = getStock(r.name);
-      const totalStock = s.local + s.heladera + s.freezer + s.estante;
+      const sal = salonState[r.name];
       html += `<div class="stock-card">
         <div class="stock-card-header">
           <div>
@@ -1665,15 +1717,19 @@ function renderStock(filterQ) {
           </div>
         </div>
         <div class="stock-depositos">
-          ${['local','heladera','freezer','estante'].map(dep => `
+          ${['local','heladera','freezer','estante'].map(dep => {
+            const enSalon = dep === 'local' && sal;
+            const val = enSalon ? (+sal.cantidad || 0) : (s[dep] || 0);
+            return `
             <div class="stock-dep-cell">
-              <div class="dep-label">${depIcon(dep)} ${depLabel(dep)}</div>
-              <div class="dep-val ${s[dep] > 0 ? 'has-stock' : ''}">${s[dep] || 0}</div>
+              <div class="dep-label">${enSalon ? '🏪 En el Salón' : depIcon(dep) + ' ' + depLabel(dep)}</div>
+              <div class="dep-val ${val > 0 ? 'has-stock' : ''}">${enSalon ? fmtCant(val, sal.unidad) : val}</div>
+              ${enSalon && s.local > 0 ? `<div style="font-size:10px;opacity:.75">+${s.local} en camino</div>` : ''}
               <div class="stock-dep-btns">
                 <button class="stock-dep-btn minus" onclick="adjustStock('${r.name}','${dep}',-1)">−</button>
                 <button class="stock-dep-btn plus" onclick="adjustStock('${r.name}','${dep}',1)">+</button>
               </div>
-            </div>`).join('')}
+            </div>`; }).join('')}
         </div>
       </div>`;
     }
@@ -1969,8 +2025,8 @@ async function checkAndPublishAlerts() {
   try {
     const alertas = [];
     for (const r of recipes) {
-      const s = stockState[r.name];
-      const total = s ? (s.local + s.heladera + s.freezer + s.estante) : 0;
+      if ((r.deposito || 'local') === 'pedido') continue;
+      const total = totalDisponible(r.name);
       if (total === 0) {
         alertas.push({
           sector: 'pasteleria',
