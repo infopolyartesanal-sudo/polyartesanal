@@ -653,7 +653,7 @@ const MEDIOS_ON=['Mercado Pago / QR','Transferencia','Débito','Crédito'];
 let CIERRE=null;
 async function cerrarTurno(){let r;try{r=await rpc('caja_resumen')}catch(e){return toast('⚠️ '+e.message)}if(!r.abierto)return estadoTurno();
   const pm=r.por_medio||{},cc=r.cc_cobrado||{},nc=r.nc_reintegros||{};
-  const ef=(+pm['Efectivo']||0)-(+r.vuelto||0);const ccef=+cc['Efectivo']||0;const ncef=+nc['Efectivo']||0;
+  const ef=(+pm['Efectivo']||0);/* el monto en Efectivo ya es neto de vuelto (lo entregado va en 'recibe') */const ccef=+cc['Efectivo']||0;const ncef=+nc['Efectivo']||0;
   const ing=+r.ingresos||0,ret=(+r.retiros||0)-ing,pr=r.propinas||{},totProp=Object.values(pr).reduce((a,b)=>a+(+b||0),0);
   const esperado=(+r.turno.fondo_inicial||0)+ef+ccef-ncef-ret;
   const sis={};MEDIOS_ON.forEach(m=>sis[m]=(+pm[m]||0)+(+cc[m]||0)-(+nc[m]||0)+(+pr[m]||0));
@@ -727,7 +727,7 @@ function imprimirResumen(d){if(!d||!d.res)return;const R=d.res,C=d.r;const L=[],
   l('Turno '+R.turno.turno+' · abrió '+(R.turno.abierto_por||'')+' '+new Date(R.turno.abierto_at).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}));
   l((C?'Cerró ':'Impreso ')+new Date().toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}));hr();
   lr('Ventas',String(R.ventas));lr('TOTAL VENDIDO',plata(R.total),32);hr();
-  Object.entries(pm).forEach(([m,v])=>lr(m,plata(m==='Efectivo'?v-(+R.vuelto||0):v)));
+  Object.entries(pm).forEach(([m,v])=>lr(m,plata(v)));
   if(Object.keys(cc).length){hr();l('Cobros de cuenta corriente',24,true);Object.entries(cc).forEach(([m,v])=>lr(m,plata(v)))}
   if(Object.keys(pr).length){hr();l('Propinas (no son venta)',24,true);Object.entries(pr).forEach(([m,v])=>lr(m,plata(v)))}
   const movs=R.retiros_lista||[];if(movs.length){hr();l('Movimientos de efectivo',24,true);movs.forEach(x=>lr((x.tipo==='proveedor'?'Pago '+(x.proveedor||''):x.tipo==='ingreso'?'Ingreso':'Retiro')+(x.nota?' · '+x.nota:''),(x.tipo==='ingreso'?'+':'−')+plata(x.monto),22))}
