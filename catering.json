@@ -1,0 +1,15 @@
+{
+  "titulo": "Catering",
+  "intro": "Armamos tu mesa dulce y salada para eventos, reuniones y empresas. Elegí las opciones y te pasamos el presupuesto.",
+  "dulces": [
+    { "nombre": "Brownie", "foto": "fotos/catering/dulce-01.jpg" },
+    { "nombre": "Mini tarteletines de chocolate", "foto": "fotos/catering/dulce-02.jpg" },
+    { "nombre": "Mix de alfajorcitos", "foto": "fotos/catering/dulce-03.jpg" },
+    { "nombre": "Brownie de limón", "foto": "fotos/catering/dulce-04.jpg" },
+    { "nombre": "Pañuelitos", "foto": "fotos/catering/dulce-05.jpg" },
+    { "nombre": "Mini tarteletines de vainilla", "foto": "fotos/catering/dulce-06.jpg" },
+    { "nombre": "Trufas", "foto": "fotos/catering/dulce-07.jpg" },
+    { "nombre": "Mini lemon pie", "foto": "fotos/catering/dulce-08.jpg" }
+  ],
+  "salados": []
+}
