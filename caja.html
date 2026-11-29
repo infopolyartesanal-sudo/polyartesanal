@@ -655,7 +655,12 @@ async function cerrarTurno(){let r;try{r=await rpc('caja_resumen')}catch(e){retu
   const pm=r.por_medio||{},cc=r.cc_cobrado||{},nc=r.nc_reintegros||{};
   const ef=(+pm['Efectivo']||0);/* el monto en Efectivo ya es neto de vuelto (lo entregado va en 'recibe') */const ccef=+cc['Efectivo']||0;const ncef=+nc['Efectivo']||0;
   const ing=+r.ingresos||0,ret=(+r.retiros||0)-ing,pr=r.propinas||{},totProp=Object.values(pr).reduce((a,b)=>a+(+b||0),0);
-  const esperado=(+r.turno.fondo_inicial||0)+ef+ccef-ncef-ret;
+  // Propinas online: las empleadas se las llevan en efectivo de la caja → se descuentan solas
+  // (si ya registraron un retiro con "propina" en la nota, no se descuenta dos veces)
+  const propOn=Object.entries(pr).filter(([m])=>m!=='Efectivo').reduce((a,[,v])=>a+(+v||0),0);
+  const retProp=(r.retiros_lista||[]).filter(x=>x.tipo!=='ingreso'&&/propin/i.test(x.nota||'')).reduce((a,x)=>a+(+x.monto||0),0);
+  const propCaja=Math.max(0,propOn-retProp);
+  const esperado=(+r.turno.fondo_inicial||0)+ef+ccef-ncef-ret-propCaja;
   const sis={};MEDIOS_ON.forEach(m=>sis[m]=(+pm[m]||0)+(+cc[m]||0)-(+nc[m]||0)+(+pr[m]||0));
   Object.keys(pm).concat(Object.keys(pr)).forEach(m=>{if(!['Efectivo','Cuenta corriente'].includes(m)&&!(m in sis))sis[m]=(+pm[m]||0)+(+cc[m]||0)-(+nc[m]||0)+(+pr[m]||0)});
   const totOn=Object.values(sis).reduce((a,b)=>a+b,0);
@@ -671,13 +676,14 @@ async function cerrarTurno(){let r;try{r=await rpc('caja_resumen')}catch(e){retu
   ${+r.retiros?`<div class="resu"><span class="muted">Retiros y pagos a proveedores (salió efectivo)</span><span style="color:var(--rojo)">−${plata(r.retiros)}</span></div>`:''}
   ${ing?`<div class="resu"><span class="muted">Ingresos de efectivo (cambio)</span><span style="color:var(--verde)">+${plata(ing)}</span></div>`:''}
   ${totProp?`<div class="resu"><span class="muted">🙌 Propinas online (no son venta)</span><span>${plata(totProp)}</span></div>`:''}
+  ${propCaja?`<div class="resu"><span class="muted">🙌 Propinas online que se llevan en efectivo de la caja</span><span style="color:var(--rojo)">−${plata(propCaja)}</span></div>`:''}
   ${Object.keys(nc).length?`<div class="resu"><span class="muted">Devoluciones por nota de crédito</span><span style="color:var(--rojo)">${Object.entries(nc).map(([m,v])=>esc(m)+' −'+plata(v)).join(' · ')}</span></div>`:''}
 
   <div class="sec">💵 Arqueo de efectivo</div>
   <p class="muted" style="font-size:12px;margin:4px 0 8px">Contá cuántos billetes hay de cada uno. El total se suma solo.</p>
   <div class="arq">${BILLETES.map(b=>`<div><b>$ ${b.toLocaleString('es-AR')}</b><input class="bil" data-b="${b}" inputmode="numeric" placeholder="0" oninput="sumarArqueo()"><small id="bs${b}"></small></div>`).join('')}
     <div><b>Monedas y otros ($)</b><input id="arqOtros" inputmode="decimal" placeholder="0" oninput="sumarArqueo()"><small></small></div></div>
-  <div class="resu" style="margin-top:8px"><span>Efectivo que tiene que haber <span class="muted">(cambio ${plata(r.turno.fondo_inicial)} + ventas${ccef?' + cobros':''}${ncef?' − devoluciones':''}${+r.retiros?' − retiros':''}${ing?' + ingresos':''})</span></span><b>${plata(esperado)}</b></div>
+  <div class="resu" style="margin-top:8px"><span>Efectivo que tiene que haber <span class="muted">(cambio ${plata(r.turno.fondo_inicial)} + ventas${ccef?' + cobros':''}${ncef?' − devoluciones':''}${+r.retiros?' − retiros':''}${ing?' + ingresos':''}${propCaja?' − propinas que se llevan en efectivo':''})</span></span><b>${plata(esperado)}</b></div>
   <label>Efectivo contado en la caja</label><input id="cE" inputmode="decimal" oninput="CIERRE.manual=true;difCierre()">
   <div id="cDif" style="margin-top:6px;font-weight:700"></div>
 
