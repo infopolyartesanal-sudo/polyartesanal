@@ -483,6 +483,7 @@ async function cargarTodo(){
     sbGet('produccion','fecha=gte.'+sumaDias(hoy(),-60)+'&order=fecha.desc'),sbGet('produccion_mapeo','order=sector,producto'),sbGet('config')]);
   Object.assign(D,{insumos:ins,recetas:rec,proveedores:prov,facturas:fac,cierres:cie,gastos:gas,gastosFijos:gf,pedidos:ped,empleados:emp,fichajes:fic,turnos:tur,tareas:tar,alias:ali,equiv:eq,produccion:pro,mapeo:map,config:Object.fromEntries(cfg.map(c=>[c.clave,c.valor]))});
   D.difCaja=await polyRPC('caja_diferencias').catch(()=>null);
+  try{const [pva,pv]=await Promise.all([sbGet('productos_venta_alias','select=codigo,receta_id&receta_id=not.is.null'),sbGet('productos_venta','select=codigo,nombre,iva')]);D.pvAlias=pva||[];D.pv=pv||[]}catch(e){D.pvAlias=[];D.pv=[]}
   indexar();
 }
 
@@ -495,7 +496,25 @@ function costoIngrediente(i,prof=0){
 }
 function costoReceta(r,prof=0){return (r.ingredientes||[]).reduce((a,i)=>a+costoIngrediente(i,prof),0)}
 function costoUnit(r){return costoReceta(r)/(+r.rendimiento||1)}
-function cmv(r){const p=+r.precio_venta||0;return p>0?costoUnit(r)/p*100:null}
+// ── Costeo completo: ingredientes + packaging, precio sin IVA, transporte y ganancia real ──
+function cfgCosteo(){const c=(D.config&&D.config.costeo)||{};return {transp:c.transporte_pct!=null?+c.transporte_pct:10,obj:c.cmv_objetivo!=null?+c.cmv_objetivo:30}}
+function ivaReceta(r){
+  if(r.iva!=null&&r.iva!=='')return {iva:+r.iva,origen:'manual'};
+  const a=(D.pvAlias||[]).find(x=>x.receta_id===r.id);const pv=a&&(D.pv||[]).find(x=>String(x.codigo)===String(a.codigo));
+  if(pv&&pv.iva!=null)return {iva:+pv.iva,origen:'local',art:pv.nombre};
+  return {iva:(r.sector==='panaderia'?10.5:21),origen:'supuesto'};
+}
+function costeo(r){
+  const cf=cfgCosteo(),ing=costoUnit(r),pack=+r.packaging||0,dir=ing+pack,p=+r.precio_venta||0,iv=ivaReceta(r);
+  const neto=p?p/(1+iv.iva/100):0,tr=neto*cf.transp/100,gan=neto-dir-tr;
+  return {ing,pack,dir,p,iva:iv.iva,ivaOrigen:iv.origen,ivaArt:iv.art,neto,tr,gan,cmv:neto?dir/neto*100:null,margen:neto?gan/neto*100:null,
+    sugNeto:dir/(cf.obj/100),sugFinal:dir/(cf.obj/100)*(1+iv.iva/100),transp:cf.transp,obj:cf.obj};
+}
+async function guardarPackaging(id,v){const r=recMap[id];const n=v===''?null:Math.max(0,+String(v).replace(',','.')||0);
+  await sbUpd('recetas','id=eq.'+id,{packaging:n});r.packaging=n;toast('Packaging guardado ✅');vRecetas()}
+async function guardarCosteoCfg(){const t=Math.max(0,+String($('#cfTr').value).replace(',','.')||0),o=Math.min(90,Math.max(5,+String($('#cfObj').value).replace(',','.')||30));
+  const valor={transporte_pct:t,cmv_objetivo:o};await sbIns('config',[{clave:'costeo',valor}],true);D.config.costeo=valor;toast('Guardado ✅');vRecetas()}
+function cmv(r){return costeo(r).cmv}
 function chipCMV(c){if(c==null)return '<span class="chip neu">sin precio</span>';const cl=c<=30?'ok':c<=40?'med':'mal';return `<span class="chip ${cl}">${fnum(c,1)}%</span>`}
 
 // Explota una receta en insumos (para descontar stock)
@@ -1106,17 +1125,24 @@ function vRecetas(){
     <select style="max-width:200px" onchange="fRec.sec=this.value;vRecetas()"><option value="">Todas las secciones</option>${secs.map(s=>`<option ${s===fRec.sec?'selected':''}>${esc(s)}</option>`).join('')}</select>
     <select style="max-width:200px" onchange="fRec.orden=this.value;vRecetas()"><option value="nombre">Ordenar por nombre</option><option value="cmv" ${fRec.orden==='cmv'?'selected':''}>Ordenar por costo % (peor primero)</option></select></div>
   <p class="muted">El costo se calcula con el último precio de cada insumo (se actualiza solo cuando cargás facturas). CMV = costo ÷ precio de venta. Verde ≤ 30%, amarillo ≤ 40%, rojo más de 40%.</p>
-  <div class="card scroll"><table><tr><th>Receta</th><th>Sección</th><th class="num">Costo x unidad</th><th class="num">Precio venta</th><th class="num">CMV</th><th class="num">Ganancia x unidad</th></tr>
-  ${lista.map(r=>{const c=costoUnit(r),p=+r.precio_venta||0;return `<tr class="click" onclick="verReceta('${r.id}')"><td><b>${esc(r.nombre)}</b>${r.tipo&&r.tipo!=='PRODUCCION'?` <span class="chip neu">${esc(r.tipo)}</span>`:''}</td><td>${esc(r.seccion||'')}</td><td class="num">${$$(c)}</td><td class="num">${p?$$(p):'—'}</td><td class="num">${chipCMV(cmv(r))}</td><td class="num">${p?$$(p-c):'—'}</td></tr>`}).join('')}
+  <div class="card" style="display:flex;flex-wrap:wrap;gap:12px;align-items:end"><div><label>🚚 Transporte (% del precio sin IVA)</label><input id="cfTr" class="mini" style="width:90px" inputmode="decimal" value="${cfgCosteo().transp}"></div><div><label>🎯 CMV objetivo (%)</label><input id="cfObj" class="mini" style="width:90px" inputmode="decimal" value="${cfgCosteo().obj}"></div><button class="btn sec peq" onclick="guardarCosteoCfg()">Guardar</button>
+  <p class="muted" style="flex-basis:100%;margin:0">Costo directo = ingredientes + packaging. El precio de venta se toma <b>con IVA</b> y se le saca el IVA del artículo del local (10,5% o 21%). Ganancia real = precio sin IVA − costo directo − transporte. Cargá el packaging por unidad tocando la celda.</p></div>
+  <div class="card scroll"><table><tr><th>Receta</th><th>Sección</th><th class="num">Ingredientes</th><th class="num">Packaging</th><th class="num">Costo directo</th><th class="num">Precio venta (c/IVA)</th><th class="num">IVA</th><th class="num">Precio sin IVA</th><th class="num">Transporte</th><th class="num">Ganancia real</th><th class="num">CMV</th></tr>
+  ${lista.map(r=>{const k=costeo(r),p=k.p;return `<tr class="click" onclick="verReceta('${r.id}')"><td><b>${esc(r.nombre)}</b>${r.tipo&&r.tipo!=='PRODUCCION'?` <span class="chip neu">${esc(r.tipo)}</span>`:''}</td><td>${esc(r.seccion||'')}</td><td class="num">${$$(k.ing)}</td>
+    <td class="num" onclick="event.stopPropagation()"><input class="mini" style="width:80px;text-align:right" inputmode="decimal" placeholder="$ 0" value="${r.packaging!=null?r.packaging:''}" onchange="guardarPackaging('${r.id}',this.value)"></td>
+    <td class="num">${$$(k.dir)}</td><td class="num">${p?$$(p):'—'}</td><td class="num">${fnum(k.iva,1)}%${k.ivaOrigen==='supuesto'?' <span class="chip neu" title="No está vinculada a un artículo del local">?</span>':''}</td><td class="num">${p?$$(k.neto):'—'}</td><td class="num">${p?$$(k.tr):'—'}</td>
+    <td class="num" style="color:${p?(k.gan>=0?'var(--verde)':'var(--rojo)'):'inherit'};font-weight:700">${p?$$(k.gan):'—'}</td><td class="num">${chipCMV(k.cmv)}</td></tr>`}).join('')}
   </table>${lista.length?'':'<p class="muted">No hay recetas con ese filtro.</p>'}</div>`;
 }
 function verReceta(id){
-  const r=recMap[id];const c=costoReceta(r),cu=costoUnit(r),p=+r.precio_venta||0;
+  const r=recMap[id];const c=costoReceta(r),cu=costoUnit(r),k=costeo(r),p=k.p;
   modal(`<h2>${esc(r.nombre)}</h2><p class="muted">${esc(r.seccion||'')} · rinde ${fnum(r.rendimiento)} unidad(es)</p>
-  <div class="grid g4"><div class="card kpi"><div class="lbl">Costo x unidad</div><div class="val">${$$(cu)}</div></div>
-  <div class="card kpi"><div class="lbl">Precio de venta</div><div class="val">${p?$$(p):'—'}</div></div>
-  <div class="card kpi"><div class="lbl">CMV</div><div class="val">${chipCMV(cmv(r))}</div></div>
-  <div class="card kpi"><div class="lbl">Precio sugerido (CMV 30%)</div><div class="val">${$$(Math.ceil(cu/0.30/100)*100)}</div></div></div>
+  <div class="grid g4"><div class="card kpi"><div class="lbl">Costo directo x unidad</div><div class="val">${$$(k.dir)}</div><div class="sub">ingredientes ${$$(k.ing)} + packaging ${$$(k.pack)}</div></div>
+  <div class="card kpi"><div class="lbl">Precio de venta</div><div class="val">${p?$$(p):'—'}</div><div class="sub">${p?'sin IVA '+$$(k.neto)+' · IVA '+fnum(k.iva,1)+'%':''}</div></div>
+  <div class="card kpi"><div class="lbl">Ganancia real x unidad</div><div class="val" style="color:${k.gan>=0?'var(--verde)':'var(--rojo)'}">${p?$$(k.gan):'—'}</div><div class="sub">${p?'después de transporte '+fnum(k.transp)+'% ('+$$(k.tr)+') · '+fnum(k.margen,1)+'% del precio sin IVA':''}</div></div>
+  <div class="card kpi"><div class="lbl">CMV</div><div class="val">${chipCMV(k.cmv)}</div><div class="sub">costo directo ÷ precio sin IVA</div></div></div>
+  <div class="card" style="margin-top:10px"><b>Precio sugerido (CMV ${fnum(k.obj)}%)</b>: sin IVA ${$$(Math.ceil(k.sugNeto/100)*100)} · <b>con IVA ${fnum(k.iva,1)}%: ${$$(Math.ceil(k.sugFinal/100)*100)}</b>
+  ${k.ivaOrigen==='local'?`<span class="muted"> · IVA del artículo "${esc(k.ivaArt)}"</span>`:k.ivaOrigen==='supuesto'?'<span class="muted"> · IVA supuesto (la receta no está vinculada a un artículo del local)</span>':'<span class="muted"> · IVA cargado a mano</span>'}</div>
   <div class="scroll" style="margin-top:12px"><table><tr><th>Ingrediente</th><th class="num">Cantidad</th><th class="num">Merma</th><th class="num">Costo unit.</th><th class="num">Subtotal</th><th class="num">% del costo</th></tr>
   ${(r.ingredientes||[]).map(i=>{const st=costoIngrediente(i);const ref=i.insumo_id?insMap[i.insumo_id]:null;const sub=i.receta_id?recMap[i.receta_id]:null;
     return `<tr><td>${sub?'📋 ':''}${esc(i.nombre)}${!ref&&!sub?' <span class="chip mal">sin vincular</span>':''}</td><td class="num">${fnum(i.cantidad,4)} ${esc(i.unidad||'')}</td><td class="num">${i.merma?fnum(i.merma)+'%':''}</td><td class="num">${ref?$$(ref.costo_unitario):sub?$$(costoUnit(sub)):'—'}</td><td class="num">${$$(st)}</td><td class="num">${c?fnum(st/c*100,1)+'%':''}</td></tr>`}).join('')}
@@ -1134,6 +1160,8 @@ function editarReceta(id,duplicar){
   modal(`<h2>${id&&!duplicar?'Editar':'Nueva'} receta</h2>${opcionesIngredientes()}<datalist id="dlSec">${secs.map(s=>`<option>${esc(s)}</option>`).join('')}</datalist>
   <div class="fila"><div><label>Nombre</label><input id="rN" value="${esc(duplicar?r.nombre+' (copia)':r.nombre)}"></div><div><label>Sección</label><input id="rS" list="dlSec" value="${esc(r.seccion||'')}"></div></div>
   <div class="fila"><div><label>Precio de venta (por unidad)</label><input id="rP" type="number" step="any" value="${r.precio_venta||''}"></div><div><label>Esta receta rinde (unidades)</label><input id="rR" type="number" step="any" value="${r.rendimiento||1}"></div>
+  <div><label>Packaging por unidad ($)</label><input id="rPk" type="number" step="any" value="${r.packaging??''}" placeholder="bolsa, caja, bandeja…"></div>
+  <div><label>IVA</label><select id="rIva"><option value="">Automático (del artículo del local)</option><option value="10.5" ${+r.iva===10.5?'selected':''}>10,5%</option><option value="21" ${+r.iva===21?'selected':''}>21%</option></select></div>
   <div><label>Tipo</label><select id="rT"><option value="PRODUCCION">Producto de venta</option><option value="BASE" ${r.tipo==='BASE'?'selected':''}>Masa / base (se usa en otras recetas)</option></select></div></div>
   <div class="card" style="background:#f6faf6;margin-top:10px"><b style="color:var(--verde)">🏭 Producción y venta</b>
   <div class="fila"><div><label>Sector que lo produce</label><select id="rSec">${[['panaderia','🍞 Panadería'],['pasteleria','🍰 Pastelería'],['cocina','🍳 Cocina'],['reventa','🛒 Reventa (se compra hecho)']].map(([k,n])=>`<option value="${k}" ${(r.sector||'panaderia')===k?'selected':''}>${n}</option>`).join('')}</select></div>
@@ -1160,7 +1188,8 @@ async function guardarReceta(id){
   window._okErr=0;
   const sector=$('#rSec').value,ut=+$('#rUT').value||null;
   const row={nombre,seccion:$('#rS').value.trim()||null,precio_venta:+$('#rP').value||0,rendimiento:+$('#rR').value||1,tipo:$('#rT').value,ingredientes,pasos:$('#rPa').value.split('\n').map(s=>s.trim()).filter(Boolean),
-    sector,unidades_tanda:ut,unidad_venta:$('#rUV').value,cuota_semanal:+$('#rCS').value||null,updated_at:new Date().toISOString()};
+    sector,unidades_tanda:ut,unidad_venta:$('#rUV').value,cuota_semanal:+$('#rCS').value||null,updated_at:new Date().toISOString(),
+    packaging:$('#rPk').value===''?null:+$('#rPk').value,iva:$('#rIva').value===''?null:+$('#rIva').value};
   let rid=id;
   if(id){const [x]=await sbUpd('recetas','id=eq.'+id,row);Object.assign(recMap[id],x)}else{const [x]=await sbIns('recetas',[row]);D.recetas.push(x);rid=x.id}
   // vincula la receta con la producción del sector (descuento de insumos al registrar tandas)
