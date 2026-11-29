@@ -3318,5 +3318,12 @@ window.polyEtiquetas = function (p, its) {
     }).join('') + '</div>';
 };
 </script>
+<script src="buscador_listas.js?v=1"></script>
+<script>
+(function () {
+  function init() { buscadorSelect('egr-producto', 'Escribí el producto…'); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
 </body>
 </html>

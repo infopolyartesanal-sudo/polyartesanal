@@ -3694,5 +3694,16 @@ window.polyEtiquetas = function (p, its) {
 <script src="fermentando.js?v=8"></script>
 <script src="aviso_amasar.js?v=2"></script>
 <script src="recordatorio_tandas.js?v=1"></script>
+<script src="buscador_listas.js?v=1"></script>
+<script>
+(function () {
+  function init() {
+    agregarBuscador('produccion-panel', '.prod-card', 'Buscar producto…');
+    agregarBuscador('freezer-panel', '.freezer-card', 'Buscar en el freezer…');
+    agregarBuscador('pedidos-panaderia-list', ':scope > div', 'Buscar pedido o producto…');
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
 </body>
 </html>
