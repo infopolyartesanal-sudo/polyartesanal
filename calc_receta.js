@@ -21,8 +21,14 @@
   function txt(ing) { return typeof ing === 'string' ? ing : (ing && (ing.texto || ing.text || ing.nombre)) || ''; }
 
   // "2800g harina" · "1,5 kg azúcar" · "3 huevos" · "2 cdas de miel" · "harina 500g" · "Ralladura de limón"
+  // Etapas (esponja, masa final, relleno…): la línea viene como "[Esponja] 300g harina"
   function parseIng(ing) {
-    var t = txt(ing).trim();
+    var t0 = txt(ing).trim(), me = t0.match(/^\[([^\]]+)\]\s*/), p = parseIng0(me ? t0.slice(me[0].length) : t0);
+    p.etapa = me ? me[1].trim() : ((ing && ing.etapa) || '');
+    return p;
+  }
+  function parseIng0(t) {
+    t = String(t).trim();
     var m = t.match(/^\s*(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[½¼¾])\s*([a-zA-ZáéíóúÁÉÍÓÚñ]+\d?)?\.?\s*(.*)$/);
     if (m) {
       var q = num(m[1]), u = (m[2] || '').toLowerCase(), rest = (m[3] || '').replace(/^de\s+/i, '');
@@ -63,7 +69,10 @@
       else if (etq || ops.length === 0) ops.push({ k: 'u', base: n, etq: etq || 'unidades', def: n });
     });
     var tot = ps.reduce(function (a, p) { return a + (p.q != null && p.dim !== 'u' ? p.q : 0); }, 0);
+    // con etapas: también se puede calcular a partir de los kg de cada masa (ej. "kg de esponja")
+    var et = {}; ps.forEach(function (p) { if (p.etapa && p.q != null && p.dim !== 'u') et[p.etapa] = (et[p.etapa] || 0) + p.q; });
     if (tot > 0) ops.push({ k: 'masa', base: tot, etq: 'kg de masa total', def: Math.round(tot / 10) / 100 });
+    Object.keys(et).forEach(function (e) { ops.push({ k: 'masa', base: et[e], etq: 'kg de ' + e.toLowerCase(), def: Math.round(et[e] / 10) / 100 }); });
     ops.push({ k: 'tanda', base: 1, etq: 'tandas (veces la receta)', def: 1 });
     return ops;
   }
@@ -101,11 +110,22 @@
     var f = o.k === 'tanda' ? q : (o.k === 'u' ? q / o.base : q * 1000 / o.base);
     var rinde = o.k === 'tanda' ? '' : ' · la receta base rinde ' + (o.k === 'u' ? fmtN(o.base, 1) + ' ' + o.etq : fmtN(o.base / 1000, 2) + ' ' + o.etq);
     document.getElementById(id + '_f').textContent = 'Multiplicás la receta × ' + fmtN(f, 2) + rinde;
-    document.getElementById(id + '_l').innerHTML = E.ps.map(function (p) {
+    function fila(p) {
       var cant = p.q == null ? '<span style="color:#999">a ojo, proporcional</span>' : '<b style="color:' + E.color + '">' + esc(fmtQ(p, f)) + '</b>';
       var nom = p.q == null ? p.t : (p.rest || p.t);
       return '<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed #eee;font-size:14px">' +
         '<span style="color:#333">' + esc(nom) + '</span><span style="white-space:nowrap;text-align:right">' + cant + '</span></div>';
+    }
+    var etapas = []; E.ps.forEach(function (p) { if (p.etapa && etapas.indexOf(p.etapa) < 0) etapas.push(p.etapa); });
+    if (!etapas.length) { document.getElementById(id + '_l').innerHTML = E.ps.map(fila).join(''); return; }
+    // Receta en etapas: un bloque por masa (esponja, masa final…) con su propio total
+    var grupos = etapas.map(function (e) { return { n: e, ps: E.ps.filter(function (p) { return p.etapa === e; }) }; });
+    var sin = E.ps.filter(function (p) { return !p.etapa; }); if (sin.length) grupos.push({ n: 'Otros', ps: sin });
+    document.getElementById(id + '_l').innerHTML = grupos.map(function (g, k) {
+      var tot = g.ps.reduce(function (a, p) { return a + (p.q != null && p.dim !== 'u' ? p.q * f : 0); }, 0);
+      return '<div style="margin-top:' + (k ? 14 : 2) + 'px;padding:6px 10px;border-radius:8px;background:' + E.color + '14;display:flex;justify-content:space-between;font-size:14px;font-weight:700;color:' + E.color + '">' +
+        '<span>' + (k + 1) + '. ' + esc(g.n) + '</span><span style="font-weight:600">' + (tot ? (tot >= 1000 ? fmtN(tot / 1000, 2) + ' kg' : fmtN(tot, 0) + ' g') : '') + '</span></div>' +
+        g.ps.map(fila).join('');
     }).join('');
   };
 

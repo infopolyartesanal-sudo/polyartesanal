@@ -1145,14 +1145,14 @@ function verReceta(id){
   ${k.ivaOrigen==='local'?`<span class="muted"> · IVA del artículo "${esc(k.ivaArt)}"</span>`:k.ivaOrigen==='supuesto'?'<span class="muted"> · IVA supuesto (la receta no está vinculada a un artículo del local)</span>':'<span class="muted"> · IVA cargado a mano</span>'}</div>
   <div class="scroll" style="margin-top:12px"><table><tr><th>Ingrediente</th><th class="num">Cantidad</th><th class="num">Merma</th><th class="num">Costo unit.</th><th class="num">Subtotal</th><th class="num">% del costo</th></tr>
   ${(r.ingredientes||[]).map(i=>{const st=costoIngrediente(i);const ref=i.insumo_id?insMap[i.insumo_id]:null;const sub=i.receta_id?recMap[i.receta_id]:null;
-    return `<tr><td>${sub?'📋 ':''}${esc(i.nombre)}${!ref&&!sub?' <span class="chip mal">sin vincular</span>':''}</td><td class="num">${fnum(i.cantidad,4)} ${esc(i.unidad||'')}</td><td class="num">${i.merma?fnum(i.merma)+'%':''}</td><td class="num">${ref?$$(ref.costo_unitario):sub?$$(costoUnit(sub)):'—'}</td><td class="num">${$$(st)}</td><td class="num">${c?fnum(st/c*100,1)+'%':''}</td></tr>`}).join('')}
+    return `<tr><td>${i.etapa?`<span class="chip neu">${esc(i.etapa)}</span> `:''}${sub?'📋 ':''}${esc(i.nombre)}${!ref&&!sub&&!/^agua$/i.test(i.nombre||'')?' <span class="chip mal">sin vincular</span>':''}</td><td class="num">${fnum(i.cantidad,4)} ${esc(i.unidad||'')}</td><td class="num">${i.merma?fnum(i.merma)+'%':''}</td><td class="num">${ref?$$(ref.costo_unitario):sub?$$(costoUnit(sub)):'—'}</td><td class="num">${$$(st)}</td><td class="num">${c?fnum(st/c*100,1)+'%':''}</td></tr>`}).join('')}
   <tr><td colspan="4"><b>Total receta</b></td><td class="num"><b>${$$(c)}</b></td><td></td></tr></table></div>
   ${(r.pasos||[]).length?`<h3 style="margin-top:14px">Pasos</h3><ol>${r.pasos.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}
   <div class="acciones" style="margin-top:14px"><button class="btn" onclick="editarReceta('${r.id}')">✏️ Editar</button><button class="btn sec" onclick="editarReceta('${r.id}',true)">📄 Duplicar</button><button class="btn sec" onclick="verNutricion('${r.id}')">🏷️ Tabla nutricional</button></div>`);
 }
 function opcionesIngredientes(){return '<datalist id="dlIng">'+D.insumos.map(i=>`<option value="${esc(i.nombre)}">insumo · ${esc(i.unidad)} · ${$$(i.costo_unitario)}</option>`).join('')+D.recetas.map(r=>`<option value="📋 ${esc(r.nombre)}">receta / masa</option>`).join('')+'</datalist>'}
 function filaIng(i={}){const n=i.receta_id&&recMap[i.receta_id]?'📋 '+recMap[i.receta_id].nombre:(i.insumo_id&&insMap[i.insumo_id]?insMap[i.insumo_id].nombre:(i.nombre||''));
-  return `<tr><td><input class="ingN" list="dlIng" value="${esc(n)}" onchange="autoUnidad(this)"></td><td><input class="ingC mini" type="number" step="any" value="${i.cantidad??''}"></td><td><input class="ingU mini" value="${esc(i.unidad||'')}"></td><td><input class="ingM mini" type="number" step="any" value="${i.merma||''}" placeholder="0"></td><td><button class="btn sec peq" onclick="this.closest('tr').remove()">×</button></td></tr>`}
+  return `<tr><td><input class="ingN" list="dlIng" value="${esc(n)}" onchange="autoUnidad(this)"></td><td><input class="ingC mini" type="number" step="any" value="${i.cantidad??''}"></td><td><input class="ingU mini" value="${esc(i.unidad||'')}"></td><td><input class="ingM mini" type="number" step="any" value="${i.merma||''}" placeholder="0"></td><td><input class="ingE mini" list="dlEt" style="width:110px" value="${esc(i.etapa||'')}" placeholder="—"></td><td><button class="btn sec peq" onclick="this.closest('tr').remove()">×</button></td></tr>`}
 function autoUnidad(el){const v=el.value;const tr=el.closest('tr');const u=tr.querySelector('.ingU');if(v.startsWith('📋 ')){u.value='unidades';return}const x=insByName[norm(v)];if(x&&!u.value)u.value=x.unidad}
 function editarReceta(id,duplicar){
   const r=id?recMap[id]:{nombre:'',seccion:'',precio_venta:0,rendimiento:1,ingredientes:[],pasos:[],tipo:'PRODUCCION'};
@@ -1170,7 +1170,7 @@ function editarReceta(id,duplicar){
   <div><label>Cuota semanal (opcional)</label><input id="rCS" type="number" step="any" value="${r.cuota_semanal||''}" placeholder="ej: 600"></div></div>
   <p class="muted" style="margin:6px 0 0">Si cargás "Rinde por tanda", la receta aparece en el módulo del sector para registrar tandas (completa o ½): suma al freezer y descuenta los insumos. También aparece en los pedidos de clientes del Salón.</p></div>
   <label>Ingredientes <span class="muted">(cantidad para el total que rinde la receta · las masas/bases aparecen con 📋)</span></label>
-  <div class="scroll"><table id="tIng"><tr><th>Insumo o receta</th><th>Cantidad</th><th>Unidad</th><th>Merma %</th><th></th></tr>${(r.ingredientes||[]).map(filaIng).join('')}${filaIng()}</table></div>
+  <div class="scroll"><datalist id="dlEt"><option value="Esponja"><option value="Masa madre / prefermento"><option value="Masa final"><option value="Relleno"><option value="Cobertura"></datalist><table id="tIng"><tr><th>Insumo o receta</th><th>Cantidad</th><th>Unidad</th><th>Merma %</th><th title="Si la receta se hace en etapas (esponja + masa final), la calculadora la separa">Etapa</th><th></th></tr>${(r.ingredientes||[]).map(filaIng).join('')}${filaIng()}</table></div>
   <button class="btn sec peq" style="margin-top:6px" onclick="document.querySelector('#tIng tbody').insertAdjacentHTML('beforeend',filaIng())">+ ingrediente</button>
   <label>Pasos (uno por línea, opcional)</label><textarea id="rPa" rows="4">${esc((r.pasos||[]).join('\n'))}</textarea>
   <div class="acciones" style="margin-top:14px"><button class="btn" id="bGR">💾 Guardar</button>${id&&!duplicar?`<button class="btn rojo" onclick="confirmar('¿Borrar la receta ${esc(r.nombre)}?',()=>borrarReceta('${id}'))">Borrar</button>`:''}</div>`);
@@ -1181,6 +1181,7 @@ async function guardarReceta(id){
   const ingredientes=[],errores=[];
   document.querySelectorAll('#tIng tr').forEach((tr,k)=>{if(!k)return;const n=tr.querySelector('.ingN').value.trim();const c=+tr.querySelector('.ingC').value;if(!n&&!c)return;
     let it={nombre:n.replace(/^📋 /,''),cantidad:c||0,unidad:tr.querySelector('.ingU').value.trim(),merma:+tr.querySelector('.ingM').value||0};
+    const et=(tr.querySelector('.ingE')||{}).value;if(et&&et.trim())it.etapa=et.trim();
     const rec=recByName[norm(n.replace(/^📋 /,''))];const ins=insByName[norm(n)];
     if(n.startsWith('📋 ')&&rec)it.receta_id=rec.id;else if(ins){it.insumo_id=ins.id;it.nombre=ins.nombre;if(!it.unidad)it.unidad=ins.unidad}else if(rec)it.receta_id=rec.id;else{errores.push(n);const prev=id&&(recMap[id].ingredientes||[]).find(x=>norm(x.nombre)===norm(n));if(prev&&prev.costo_ref)it.costo_ref=prev.costo_ref}
     ingredientes.push(it)});

@@ -2605,7 +2605,8 @@ adjustStock = async function(name, dep, delta) {
   aplicar(); var n = 0, iv = setInterval(function () { aplicar(); if (++n > 20) clearInterval(iv); }, 500);
 
   // 2) Recetas nuevas creadas en Gestión para este sector
-  function linea(i) { var q = +i.cantidad || 0, u = (i.unidad || '').toLowerCase(); if (u === 'kg' && q < 1) return Math.round(q * 1000) + 'gm ' + i.nombre; if ((u.indexOf('litro') === 0) && q < 1) return Math.round(q * 1000) + 'cc ' + i.nombre; return q + ' ' + (i.unidad || '') + ' ' + i.nombre; }
+  function linea(i) { return (i && i.etapa ? '[' + i.etapa + '] ' : '') + lineaSinEtapa(i); }
+  function lineaSinEtapa(i) { var q = +i.cantidad || 0, u = (i.unidad || '').toLowerCase(); if (u === 'kg' && q < 1) return Math.round(q * 1000) + 'gm ' + i.nombre; if ((u.indexOf('litro') === 0) && q < 1) return Math.round(q * 1000) + 'cc ' + i.nombre; return q + ' ' + (i.unidad || '') + ' ' + i.nombre; }
   function nrm(s) { return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); }
   function slug(s) { return 'g_' + (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40); }
   function cargar() {
@@ -2675,7 +2676,7 @@ window.polyEtiquetas = function (p, its) {
     }).join('') + '</div>';
 };
 </script>
-<script src="calc_receta.js?v=1"></script>
+<script src="calc_receta.js?v=2"></script>
 <script src="recetas_gestion.js?v=3"></script>
 <script src="registro_sector.js?v=1"></script>
 <script>window.addEventListener('load', function () { if (window.registroSector) registroSector({ sector:'pasteleria', panel:'log-panel', tab:'log', tablas:['pasteleria_stock'] }); });</script>

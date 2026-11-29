@@ -36,13 +36,13 @@
       var rend = +g.rendimiento || 1, ut = +g.unidades_tanda || 0, fac = ut > 0 ? ut / rend : 1;
       return (g.ingredientes || []).map(function (x) {
         var q = (+x.cantidad || 0) * fac; if (!(q > 0)) return null;
-        var nomX = String(x.nombre || '');
+        var nomX = String(x.nombre || ''), et = x.etapa ? '[' + x.etapa + '] ' : '';   // etapa: esponja, masa final…
         if (/^rec/i.test(x.unidad || '')) {
-          if (/^relleno/i.test(nomX)) return cant(q, 'kg') + ' ' + nomX;          // rellenos se miden en kg
-          if (/^tapas? /i.test(nomX)) return cant(q, 'u') + ' ' + nomX;            // tapas por unidad
-          return cant(q, x.unidad) + ' ' + nomX;
+          if (/^relleno/i.test(nomX)) return et + cant(q, 'kg') + ' ' + nomX;          // rellenos se miden en kg
+          if (/^tapas? /i.test(nomX)) return et + cant(q, 'u') + ' ' + nomX;            // tapas por unidad
+          return et + cant(q, x.unidad) + ' ' + nomX;
         }
-        return cant(q, x.unidad) + ' ' + limpiar(nomX);
+        return et + cant(q, x.unidad) + ' ' + limpiar(nomX);
       }).filter(Boolean);
     }
     // Rinde que entiende la calculadora: arranca con el número de la base ("1 kg", "1 unidad", "24 u por tanda")
