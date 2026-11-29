@@ -668,7 +668,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
       </div>
       <div id="egr-quien-box" style="display:none;margin:-4px 0 12px;">
         <input id="egr-quien" placeholder="¿Quién lo llevó? (nombre y apellido)" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;border:2px solid var(--danger);border-radius:8px;font-size:14px;outline:none;" />
-        <div style="font-size:11px;color:#888;margin-top:4px;">Al registrar sale un ticket para que lo firme quien lo llevó.</div>
+        <div style="font-size:11px;color:#888;margin-top:4px;">Al registrar sale un ticket para que lo firme la persona.</div>
       </div>
       <button id="egr-dif-btn" onclick="abrirEgrDif()" style="display:none;width:100%;margin:0 0 12px;padding:12px;background:#6A1B9A;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;">⚖️ Egresos por diferencia (varios productos de una vez)</button>
       <div class="section-title">Egresos de hoy</div>
@@ -1455,22 +1455,25 @@ async function uploadFotoEgreso(file, prodId){
   return SUPABASE_URL + '/storage/v1/object/public/madrugada/' + obj;
 }
 
+// Degustación y consumo interno: se anota quién y sale un ticket para firmar
+const EGR_CON_QUIEN = { degustacion: '¿Quién hace la degustación? (nombre y apellido)', consumo_empleado: '¿Quién lo llevó? (nombre y apellido)' };
 function egrTipoCambio(){
   const b = document.getElementById('egr-quien-box'); if (!b) return;
-  const on = document.getElementById('egr-tipo').value === 'consumo_empleado';
-  b.style.display = on ? 'block' : 'none'; if (on) setTimeout(() => document.getElementById('egr-quien').focus(), 50);
+  const t = document.getElementById('egr-tipo').value, on = !!EGR_CON_QUIEN[t], q = document.getElementById('egr-quien');
+  b.style.display = on ? 'block' : 'none'; if (q && on) q.placeholder = EGR_CON_QUIEN[t];
 }
+document.addEventListener('DOMContentLoaded', () => { try { egrTipoCambio(); } catch (e) {} });
 // Ticket de consumo interno para que lo firme quien se lo llevó (impresora del local, 80 mm)
 function imprimirTicketConsumo(d){
   const w = window.open('', '_blank', 'width=380,height=640'); if (!w) { alert('Habilitá las ventanas emergentes para imprimir el ticket.'); return; }
   const esc = x => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const f = new Date(); const fecha = f.toLocaleDateString('es-AR') + ' ' + f.toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'});
   const copia = t => '<div class="tk"><div class="c b g">POLY ARTESANAL</div><div class="c">Galván 3512 · Villa Urquiza</div><hr>'
-    + '<div class="c b">CONSUMO INTERNO</div><div class="c">' + t + '</div><hr>'
+    + '<div class="c b">' + (d.tipo === 'degustacion' ? 'DEGUSTACIÓN' : 'CONSUMO INTERNO') + '</div><div class="c">' + t + '</div><hr>'
     + '<div>Fecha: ' + fecha + '</div>'
     + '<div class="it"><span>' + esc(String(d.cantidad).replace('.', ',')) + ' × ' + esc(d.nombre) + '</span>' + (d.precio ? '<span>$ ' + Math.round(d.precio * d.cantidad).toLocaleString('es-AR') + '</span>' : '') + '</div>'
     + (d.precio ? '<div class="s">Valor de referencia ($ ' + Math.round(d.precio).toLocaleString('es-AR') + ' c/u) · no se cobra</div>' : '')
-    + '<hr><div>Lo llevó: <b>' + esc(d.quien) + '</b></div><div>Registró: ' + esc(d.registro) + '</div>'
+    + '<hr><div>' + (d.tipo === 'degustacion' ? 'Degustación a cargo de' : 'Lo llevó') + ': <b>' + esc(d.quien) + '</b></div><div>Registró: ' + esc(d.registro) + '</div>'
     + '<div class="f">Firma: ______________________</div><div class="f">Aclaración: ' + esc(d.quien) + '</div></div>';
   w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Consumo interno</title><style>@page{size:80mm auto;margin:0}body{width:72mm;margin:0 auto;font:12px/1.35 Arial,sans-serif;color:#000}'
     + '.tk{padding:3mm 1mm 8mm;page-break-after:always}.c{text-align:center}.b{font-weight:700}.g{font-size:15px}.it{display:flex;justify-content:space-between;gap:6px;font-weight:700;margin-top:4px}.s{font-size:10px}.f{margin-top:10mm}hr{border:0;border-top:1px dashed #000;margin:5px 0}</style></head><body>'
@@ -1483,8 +1486,9 @@ async function registrarEgreso() {
   const egrTxt = document.getElementById('egr-cantidad').value;
   const cantidad = prodId && esKgSalon(prodId) ? leerKgSalon(egrTxt) : parseFloat(String(egrTxt).replace(',', '.'));
   if (!prodId || !cantidad || !(cantidad > 0)) { alert('Seleccioná un producto e ingresá la cantidad' + (prodId && esKgSalon(prodId) ? ' en kilos (ej: 0,250)' : '') + '.'); return; }
-  const quien = tipo === 'consumo_empleado' ? ((document.getElementById('egr-quien') || {}).value || '').trim() : '';
-  if (tipo === 'consumo_empleado' && quien.length < 3) { alert('Escribí el nombre de quién se lo llevó.'); const q = document.getElementById('egr-quien'); if (q) q.focus(); return; }
+  const conQuien = !!EGR_CON_QUIEN[tipo];
+  const quien = conQuien ? ((document.getElementById('egr-quien') || {}).value || '').trim() : '';
+  if (conQuien && quien.length < 3) { alert(tipo === 'degustacion' ? 'Escribí el nombre de quién hace la degustación.' : 'Escribí el nombre de quién se lo llevó.'); const q = document.getElementById('egr-quien'); if (q) q.focus(); return; }
   const registro = (window.POLY_USUARIO && (window.POLY_USUARIO.nombre || window.POLY_USUARIO.usuario)) || 'Salón';
   const nombre = getItemName(prodId);
   let fotoUrl = null;
@@ -1496,14 +1500,14 @@ async function registrarEgreso() {
   egresos.unshift({ prodId, nombre, cantidad, tipo, tipoLabel: tipoLabels[tipo] + (quien ? ' · ' + quien : ''), time: now, foto_url: fotoUrl });
   localStorage.setItem(EGRESOS_KEY, JSON.stringify(egresos));
   sbUpsert('salon_egresos', { producto_id: prodId, producto_nombre: nombre, cantidad, tipo, foto_url: fotoUrl, quien: quien || null, registrado_por: registro }).catch(()=>{});
-  if (tipo === 'consumo_empleado') {
+  if (conQuien) {
     let precio = 0; try { const c = String(prodId).startsWith('pv:') ? String(prodId).slice(3) : null; const p = c && (CONTROL_CATALOGO || []).find(x => x.c === c); precio = p ? p.p : (getPrecio(prodId) || 0); } catch(e) {}
-    imprimirTicketConsumo({ nombre, cantidad, quien, registro, precio });
+    imprimirTicketConsumo({ nombre, cantidad, quien, registro, precio, tipo });
     const q = document.getElementById('egr-quien'); if (q) q.value = '';
   }
   renderEgresosHistory();
   renderStock();
-  addToLog(tipoLabels[tipo] + ': ' + cantidad + ' ' + nombre + (quien ? ' (lo llevó ' + quien + ')' : ''));
+  addToLog(tipoLabels[tipo] + ': ' + cantidad + ' ' + nombre + (quien ? (tipo === 'degustacion' ? ' (a cargo de ' : ' (lo llevó ') + quien + ')' : ''));
   document.getElementById('egr-cantidad').value = '';
   document.getElementById('egr-producto').value = '';
   egrPhotoFile = null;
