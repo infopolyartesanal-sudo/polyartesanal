@@ -2584,7 +2584,9 @@ async function cerrarTurnoControl(){
   }
   await traerIngresos(true); await traerEgresos(true); await traerVentasCaja(true);
   const negs=CONTROL_CATALOGO.filter(p=>{ const it=controlState.items[p.c]; return it&&!it.fm&&ctrlFinalCalc(it)<0; }).map(p=>p.n);
-  if(negs.length&&!confirm('⚠️ Estos productos dan Final negativo (se vendió más de lo que figuraba): '+negs.slice(0,8).join(', ')+(negs.length>8?'…':'')+'.\nContalos y corregí el Final, o tocá Aceptar para cerrar igual (quedan en 0).')) { renderControlTabla(); renderControlPie(); return; }
+  // Un Final negativo (se vendió más de lo que figuraba, o algo no se cargó) NO bloquea el cierre:
+  // esos productos quedan en 0 y se avisa para revisarlos después.
+  if(negs.length){ try{ showToast('⚠️ Quedan en 0 (dieron negativo): '+negs.slice(0,6).join(', ')+(negs.length>6?'…':'')); }catch(e){} }
   if(!confirm('¿Cerrar el turno '+turnoLabel(controlState.turno)+' del '+controlState.fecha+'?\nEl Final pasará como Inicial del próximo turno.')) return;
   ctrlMeta();
   controlState.estado='cerrado';
