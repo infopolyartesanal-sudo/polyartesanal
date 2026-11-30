@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
 <!-- poly-seguridad -->
+<script src="etiqueta_a4.js?v=1"></script>
 <script>
 /* Seguridad: cada pedido a la base va firmado con la sesión de quien está usando el sistema */
 (function () {
@@ -1148,7 +1149,7 @@ function verReceta(id){
     return `<tr><td>${i.etapa?`<span class="chip neu">${esc(i.etapa)}</span> `:''}${sub?'📋 ':''}${esc(i.nombre)}${!ref&&!sub&&!/^agua$/i.test(i.nombre||'')?' <span class="chip mal">sin vincular</span>':''}</td><td class="num">${fnum(i.cantidad,4)} ${esc(i.unidad||'')}</td><td class="num">${i.merma?fnum(i.merma)+'%':''}</td><td class="num">${ref?$$(ref.costo_unitario):sub?$$(costoUnit(sub)):'—'}</td><td class="num">${$$(st)}</td><td class="num">${c?fnum(st/c*100,1)+'%':''}</td></tr>`}).join('')}
   <tr><td colspan="4"><b>Total receta</b></td><td class="num"><b>${$$(c)}</b></td><td></td></tr></table></div>
   ${(r.pasos||[]).length?`<h3 style="margin-top:14px">Pasos</h3><ol>${r.pasos.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}
-  <div class="acciones" style="margin-top:14px"><button class="btn" onclick="editarReceta('${r.id}')">✏️ Editar</button><button class="btn sec" onclick="editarReceta('${r.id}',true)">📄 Duplicar</button><button class="btn sec" onclick="verNutricion('${r.id}')">🏷️ Tabla nutricional</button></div>`);
+  <div class="acciones" style="margin-top:14px"><button class="btn" onclick="editarReceta('${r.id}')">✏️ Editar</button><button class="btn sec" onclick="editarReceta('${r.id}',true)">📄 Duplicar</button><button class="btn sec" onclick="verNutricion('${r.id}')">🏷️ Tabla nutricional</button><button class="btn sec" onclick="imprimirReceta('${r.id}')">🖨️ Imprimir receta</button><button class="btn sec" onclick="etiquetasA4('${r.id}')">🏷️ Etiquetas A4</button></div>`);
 }
 function opcionesIngredientes(){return '<datalist id="dlIng">'+D.insumos.map(i=>`<option value="${esc(i.nombre)}">insumo · ${esc(i.unidad)} · ${$$(i.costo_unitario)}</option>`).join('')+D.recetas.map(r=>`<option value="📋 ${esc(r.nombre)}">receta / masa</option>`).join('')+'</datalist>'}
 function filaIng(i={}){const n=i.receta_id&&recMap[i.receta_id]?'📋 '+recMap[i.receta_id].nombre:(i.insumo_id&&insMap[i.insumo_id]?insMap[i.insumo_id].nombre:(i.nombre||''));
@@ -1423,7 +1424,7 @@ async function verNutricion(id){
     <ul>${n.faltan.map(f=>`<li>${esc(f.nombre)} ${f.id?`<button class="btn peq sec" onclick="editarNutInsumo('${f.id}','${id}')">Cargar valores</button>`:'<span class="muted">(no está vinculado a un insumo del inventario)</span>'}</li>`).join('')}</ul></div>`:''}
   <h3 style="margin-top:14px">Etiqueta para WhatsApp</h3>
   <canvas id="nuCanvas" width="1080" height="1350" style="width:100%;max-width:420px;border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.15)"></canvas>
-  <div class="acciones" style="margin-top:10px"><button class="btn" onclick="nutDescargar('${id}')">⬇️ Descargar imagen</button><button class="btn sec" onclick="nutCompartir('${id}')">📤 Compartir</button></div>
+  <div class="acciones" style="margin-top:10px"><button class="btn" onclick="etiquetasA4('${id}')">🖨️ Etiquetas A4 (10 por hoja)</button><button class="btn sec" onclick="nutDescargar('${id}')">⬇️ Descargar imagen</button><button class="btn sec" onclick="nutCompartir('${id}')">📤 Compartir</button></div>
   <p class="muted" style="font-size:12px">Los valores de cada ingrediente se pueden revisar y corregir con el botón de abajo, por ejemplo con el rótulo de la marca que usan.</p>
   <div class="acciones"><button class="btn sec peq" onclick="verIngredientesNut('${id}')">🔎 Ver valores de cada ingrediente</button></div>`);
   $('#nuG').onclick=async()=>{const num=s=>$(s).value===''?null:+$(s).value;
@@ -1496,6 +1497,49 @@ async function dibujarEtiqueta(r,n){
   c.fillStyle=V;c.fillRect(0,H-60,W,60);c.fillStyle=CR;c.textAlign='center';c.font='700 24px Lato, sans-serif';
   c.fillText('@polyartesanal  ·  Galván 3512, Villa Urquiza',W/2,H-22);
 }
+
+// ---------- Etiquetas chicas A4 (10 por hoja) e impresión de receta ----------
+const ING_LIMPIO=[[/harina.*almendra/i,'harina de almendras'],[/harina integral/i,'harina integral de trigo'],[/harina/i,'harina de trigo 0000'],[/levadura/i,'levadura'],
+ [/az[uú]car imp/i,'azúcar impalpable'],[/az[uú]car/i,'azúcar'],[/huevo/i,'huevo'],[/margarina/i,'margarina'],[/manteca/i,'manteca'],[/miel/i,'miel'],[/^sal\b|sal fina/i,'sal'],
+ [/esencia de pan dulce/i,'esencia de pan dulce'],[/vainilla/i,'esencia de vainilla'],[/naranja/i,'esencia de naranja'],[/fruta abrillantada/i,'fruta abrillantada'],[/pasas/i,'pasas de uva'],
+ [/almid[oó]n/i,'almidón de maíz'],[/almendra/i,'almendras'],[/nuez|nueces/i,'nueces'],[/glucosa/i,'jarabe de glucosa'],[/glicerina/i,'humectante (glicerina)'],
+ [/emulsionante|mono y digl/i,'emulsionante (mono y diglicéridos de ácidos grasos)'],[/propionato de calcio/i,'conservante (propionato de calcio)'],[/propionato de sodio/i,'conservante (propionato de sodio)'],
+ [/magimix|mejorador|aditivo/i,'mejorador de masa'],[/eritritol/i,'edulcorante (eritritol)'],[/chip|chocolate/i,'chips de chocolate'],[/^agua$/i,'agua']];
+function nombreIng(n){for(const [re,t] of ING_LIMPIO)if(re.test(n||''))return t;return String(n||'').replace(/\s+x\s*\d.*$/i,'').replace(/\b\d+\s*(k?g|gr|ml|l|u)\b.*$/i,'').toLowerCase().trim()}
+function ingredientesTexto(r){const g={};
+  for(const p of explotarNut(r,1,0,[])){const nm=p.id&&insMap[p.id]?insMap[p.id].nombre:p.nombre;if(/molde|bolsa|alcohol|etiqueta|caja/i.test(nm||''))continue;
+    const n=p.id&&NUT?NUT[p.id]:null;if(n&&n.es_alimento===false)continue;const gr=(+p.q||0)*(n&&n.g_por_unidad?+n.g_por_unidad:1000);
+    const k=nombreIng(nm);if(k)g[k]=(g[k]||0)+gr}
+  const t=Object.entries(g).sort((a,b)=>b[1]-a[1]).map(x=>x[0]).join(', ');return t?t.charAt(0).toUpperCase()+t.slice(1)+'.':''}
+function fechaEt(d){return d.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'2-digit'})}
+async function etiquetasA4(id){const r=recMap[id];if(!r)return;
+  if(!NUT){modal('<p class="cargando">Calculando…</p>');try{await cargarNut()}catch(e){return}}
+  const n=calcNut(r);const hoy=new Date().toISOString().slice(0,10);
+  modal(`<h2>🏷️ Etiquetas A4 · ${esc(r.nombre)}</h2><p class="muted">Hoja A4 adhesiva de 10 etiquetas (2 x 5, 105 x 59 mm). Revisá el texto antes de imprimir.</p>
+  ${n.faltan.filter(f=>!/molde|bolsa|alcohol/i.test(f.nombre||'')).length?`<p style="color:var(--rojo);font-size:13px">⚠️ Faltan valores nutricionales de: ${esc(n.faltan.filter(f=>!/molde|bolsa|alcohol/i.test(f.nombre||'')).map(f=>f.nombre).join(', '))}</p>`:''}
+  <label>Nombre en la etiqueta</label><input id="etN" value="${esc(r.nombre)}">
+  <div class="fila"><div><label>Peso neto</label><input id="etP" value="${r.peso_unidad_g?fnum(r.peso_unidad_g,0)+' g':''}"></div>
+  <div><label>Fecha de elaboración</label><input id="etE" type="date" value="${hoy}"></div><div><label>Vida útil (días)</label><input id="etV" type="number" value="30"></div>
+  <div><label>Cantidad de etiquetas</label><input id="etC" type="number" value="10"></div></div>
+  <label>Ingredientes (de mayor a menor)</label><textarea id="etI" rows="4">${esc(ingredientesTexto(r))}</textarea>
+  <label>Contiene (alérgenos)</label><input id="etA" value="${esc(n.alerg.map(a=>ALERG_TXT[a]||a).join(', '))}">
+  <label>RNE / RNPA (opcional)</label><input id="etR" placeholder="ej: RNE 02-000000 · RNPA 02-000000">
+  <div class="acciones" style="margin-top:12px"><button class="btn" onclick="etiquetasA4Imprimir('${id}')">🖨️ Imprimir</button><button class="btn sec" onclick="verNutricion('${id}')">Ver tabla nutricional</button></div>`)}
+function etiquetasA4Imprimir(id){const r=recMap[id];const n=calcNut(r);const e=$('#etE').value?new Date($('#etE').value+'T12:00'):null;const dias=+$('#etV').value||0;
+  const filas=NUT_CAMPOS.map(([k,l,u])=>[l.trim(),n.porc?fmtNut(n.porc[k],k)+' '+u+(k==='kcal'?' = '+Math.round(n.porc[k]*4.184)+' kJ':''):'—',n.porc?vdNut(n.porc[k],k):'—','',l!==l.trim()]);
+  const d={nombre:$('#etN').value.trim(),peso:$('#etP').value.trim(),ingredientes:$('#etI').value.trim(),contiene:$('#etA').value.trim(),rne:$('#etR').value.trim(),
+    elab:e?fechaEt(e):'',vence:e&&dias?fechaEt(new Date(e.getTime()+dias*864e5)):'',porcion:n.porG?(r.porcion_desc||'1 porción')+' ('+fmtNut(n.porG)+' g)':'—',filas};
+  const w=window.open('','_blank');if(!w)return toast('Permití las ventanas emergentes para imprimir');
+  w.document.write(etiquetasA4Doc(d,+$('#etC').value||10).replace('</body>','<script>document.fonts.ready.then(function(){setTimeout(function(){window.print()},300)})<\/script></body>'));w.document.close()}
+function imprimirReceta(id){const r=recMap[id];if(!r)return;const w=window.open('','_blank');if(!w)return toast('Permití las ventanas emergentes para imprimir');
+  const cant=i=>{const q=+i.cantidad||0,u=(i.unidad||'').toLowerCase();if(u.startsWith('kg'))return q<1?fnum(q*1000,1)+' g':fnum(q,3)+' kg';if(u.startsWith('l'))return q<1?fnum(q*1000,1)+' ml':fnum(q,3)+' l';return fnum(q,2)+' '+(i.unidad||'')};
+  const et=[];(r.ingredientes||[]).forEach(i=>{const k=i.etapa||'';let g=et.find(x=>x.k===k);if(!g)et.push(g={k,its:[]});g.its.push(i)});
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(r.nombre)}</title><style>body{font-family:Lato,Arial,sans-serif;margin:16mm;color:#222}h1{font-family:Georgia,serif;color:#0C461F;margin:0 0 4px}
+  .sub{color:#555;margin-bottom:12px}h3{color:#0C461F;margin:14px 0 4px;border-bottom:2px solid #C9A84C}table{border-collapse:collapse;width:100%}td{padding:4px 6px;border-bottom:1px solid #ddd}td:last-child{text-align:right;white-space:nowrap;font-weight:700}li{margin-bottom:6px}@page{size:A4;margin:0}</style></head><body>
+  <h1>${esc(r.nombre)}</h1><div class="sub">Poly Artesanal · Rinde ${fnum(r.rendimiento)} ${r.unidades_tanda?'unidades':''}${r.peso_unidad_g?' de '+fnum(r.peso_unidad_g,0)+' g':''} por tanda</div>
+  ${et.map(g=>`<h3>${esc(g.k||'Ingredientes')}</h3><table>${g.its.map(i=>`<tr><td>${esc(i.nombre)}</td><td>${cant(i)}</td></tr>`).join('')}</table>`).join('')}
+  ${(r.pasos||[]).length?`<h3>Procedimiento</h3><ol>${r.pasos.map(p=>`<li>${esc(p)}</li>`).join('')}</ol>`:''}
+  <script>setTimeout(function(){window.print()},300)<\/script></body></html>`);w.document.close()}
 function partirTexto(c,t,maxW){const ws=String(t||'').split(/\s+/);const out=[];let l='';for(const w of ws){const p=l?l+' '+w:w;if(c.measureText(p).width>maxW&&l){out.push(l);l=w}else l=p}if(l)out.push(l);return out}
 function nutArchivo(id){return 'tabla-nutricional-'+norm(recMap[id]?.nombre||'producto').replace(/\s+/g,'-')+'.png'}
 function nutDescargar(id){const a=document.createElement('a');a.href=$('#nuCanvas').toDataURL('image/png');a.download=nutArchivo(id);a.click()}
