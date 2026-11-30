@@ -323,16 +323,20 @@ let LIBRE=null,PROD=[],TOP=[],CLIENTES=[],SALDOS={},CFG={},TURNO=null,lista='min
 async function cargar(){
   const desde=new Date(Date.now()-30*864e5).toISOString();
   const [p,cfg,cl,cc,ci]=await Promise.all([
-    api('productos_venta?select=codigo,nombre,precio_may,precio_lpu,precio_pey,iva,por_kg,activo&activo=eq.true&order=nombre'),
+    api('productos_venta?select=codigo,nombre,precio_may,precio_lpu,precio_pey,iva,por_kg,activo,variantes&activo=eq.true&order=nombre'),
     api('config?select=valor&clave=eq.caja'),
     api('crm_clientes?select=id,nombre,razon_social,cuit,tipo,lista,direccion,zona&activo=is.true&order=nombre').catch(()=>[]),
     ES_ADMIN?api('cc_movimientos?select=cliente_id,monto').catch(()=>[]):Promise.resolve([]),
     rpc('caja_mas_vendidos',{p_desde:desde.slice(0,10)}).catch(()=>[])]);
   LIBRE=(p||[]).find(x=>/^articulo libre$/i.test(norm(x.nombre).trim()))||null;
-  PROD=(p||[]).filter(x=>!/^articulo libre$/i.test(norm(x.nombre).trim()));
+  PROD=[];(p||[]).filter(x=>!/^articulo libre$/i.test(norm(x.nombre).trim())).forEach(x=>{
+    // Variedades con precio propio (ej: Pan dulce): cada una es un botón aparte, mismo código
+    const vs=(x.variantes||[]).filter(v=>+v.lpu>0||+v.may>0||+v.pey>0);
+    if(!vs.length){PROD.push(Object.assign({},x,{k:x.codigo}));return}
+    vs.forEach((v,i)=>PROD.push(Object.assign({},x,{k:x.codigo+'#'+i,nombre:x.nombre+' — '+v.n,precio_lpu:+v.lpu||x.precio_lpu,precio_may:+v.may||x.precio_may,precio_pey:+v.pey||x.precio_pey})))});
   CFG=(cfg&&cfg[0]&&cfg[0].valor)||{};
   CLIENTES=cl||[];SALDOS={};(cc||[]).forEach(m=>{SALDOS[m.cliente_id]=(SALDOS[m.cliente_id]||0)+(+m.monto||0)});
-  TOP=(ci||[]).map(String).filter(c=>PROD.some(p=>p.codigo===c)).slice(0,24);
+  TOP=(ci||[]).map(String).filter(c=>PROD.some(p=>p.k===c)).slice(0,24);
   if(ES_ADMIN)$('#bCCtop').style.display='';
   await estadoTurno();
   pintarListas();pintarGrid();pintarCarrito();
@@ -352,34 +356,34 @@ async function estadoTurno(){
 }
 function precio(p){return +p[LISTAS[lista][1]]||0}
 function pintarListas(){$('#listas').innerHTML=Object.entries(LISTAS).map(([k,[n,,c]])=>`<button style="--c:${c}" class="${k===lista?'on':''}" onclick="cambiarLista('${k}')">${n}</button>`).join('')}
-function cambiarLista(k){lista=k;carrito.forEach(it=>{const p=PROD.find(x=>x.codigo===it.codigo);if(p&&!it.manual)it.precio=precio(p)});pintarListas();pintarGrid();pintarCarrito()}
+function cambiarLista(k){lista=k;carrito.forEach(it=>{const p=PROD.find(x=>x.k===(it.k||it.codigo));if(p&&!it.manual)it.precio=precio(p)});pintarListas();pintarGrid();pintarCarrito()}
 const FAM=[[/^(1[0-9]|2[0-3])$/,'#a48be0'],[/^53$/,'#3b7ddd'],[/^(2[4-9]|3[0-9]|4[0-9]|5[01]|98)$/,'#22a7e0'],[/^(210|240|241|242|243|94|147|150|82|83|84|238|239|244)$/,'#8a2f4a'],[/^(20[2-7]|6[2-9]|11[9]|12[0-5]|78|7|227|233|237)$/,'#5f6368'],[/^(8[6-9]|9[0-3]|159|16[01]|21[3-8]|22[3-6]|234)$/,'#d4a72c'],[/^(209|212|219|220|232|235|57|99)$/,'#2fc8b5'],[/^(208|211|221|222|228|229|230)$/,'#4f74c8']];
 function famColor(c){for(const [r,col] of FAM)if(r.test(String(c)))return col;return '#9aa3ab'}
 function sigla(n){const w=norm(n).replace(/[^a-z0-9 ]/g,' ').trim().split(/\s+/);return (w.length>1&&w[0].length<=3?w.map(x=>x[0]).join('').slice(0,3):w[0].slice(0,3)).toUpperCase()}
-function btnProd(p){const pr=precio(p);return `<button class="pr${pr?'':' sin'}" onclick="agregar('${esc(p.codigo)}')" title="Código ${esc(p.codigo)}"><div class="av" style="--a:${famColor(p.codigo)}">${esc(sigla(p.nombre))}</div><b>${esc(p.nombre)}</b><span>${pr?plata(pr)+(p.por_kg?' /kg':''):'sin precio'}</span></button>`}
+function btnProd(p){const pr=precio(p);return `<button class="pr${pr?'':' sin'}" onclick="agregar('${esc(p.k)}')" title="Código ${esc(p.codigo)}"><div class="av" style="--a:${famColor(p.codigo)}">${esc(sigla(p.nombre))}</div><b>${esc(p.nombre)}</b><span>${pr?plata(pr)+(p.por_kg?' /kg':''):'sin precio'}</span></button>`}
 function buscar(q){q=norm(q).trim();if(!q)return [];const w=q.split(/\s+/);return PROD.filter(p=>p.codigo===q||w.every(x=>norm(p.nombre).includes(x)))}
 function pintarGrid(){const q=$('#bus').value;let h='';
   if(q.trim()){const r=buscar(q);h=r.length?r.map(btnProd).join(''):'<div class="sec">No encontré ese producto</div>'}
-  else{const top=TOP.map(c=>PROD.find(p=>p.codigo===c)).filter(Boolean);
+  else{const top=TOP.map(c=>PROD.find(p=>p.k===c)).filter(Boolean);
     if(top.length)h+='<div class="sec">⭐ Los más vendidos</div>'+top.map(btnProd).join('');
-    h+='<div class="sec">Todos</div>'+PROD.filter(p=>!TOP.includes(p.codigo)).map(btnProd).join('')}
+    h+='<div class="sec">Todos</div>'+PROD.filter(p=>!TOP.includes(p.k)).map(btnProd).join('')}
   $('#grid').innerHTML=h}
-function enterBus(){const q=$('#bus').value.trim();if(!q)return;const r=buscar(q);if(r.length===1||(r.length&&r[0].codigo===q)){agregar(r[0].codigo)}else if(!r.length)toast('No encontré "'+q+'"');else toast('Hay '+r.length+' productos: tocá el que es')}
+function enterBus(){const q=$('#bus').value.trim();if(!q)return;const r=buscar(q);if(r.length===1||(r.length&&r[0].codigo===q)){agregar(r[0].k)}else if(!r.length)toast('No encontré "'+q+'"');else toast('Hay '+r.length+' productos: tocá el que es')}
 function agregar(cod){
   if(!TURNO){toast('Primero abrí el turno');return turnoBtn()}
-  const p=PROD.find(x=>x.codigo===cod);if(!p)return;
+  const p=PROD.find(x=>x.k===cod);if(!p)return;
   if(!precio(p))toast('⚠️ '+p.nombre+' no tiene precio en '+LISTAS[lista][0]+': cargalo a mano');
   if(p.por_kg)return pedirKg(p);
-  const ya=carrito.find(it=>it.codigo===cod&&it.unidad==='u');if(ya)ya.cantidad+=1;else carrito.push({codigo:cod,nombre:p.nombre,cantidad:1,unidad:'u',precio:precio(p),iva:p.iva});
+  const ya=carrito.find(it=>(it.k||it.codigo)===cod&&it.unidad==='u');if(ya)ya.cantidad+=1;else carrito.push({k:cod,codigo:p.codigo,nombre:p.nombre,cantidad:1,unidad:'u',precio:precio(p),iva:p.iva});
   $('#bus').value='';pintarGrid();pintarCarrito();$('#bus').focus()}
 function pedirKg(p){modal(`<h3>${esc(p.nombre)}</h3><p class="muted">${plata(precio(p))} el kilo · poné lo que marca la balanza</p>
-  <label>Kilos</label><input id="kgIn" inputmode="decimal" placeholder="ej: 1,250 o 250 g" autofocus onkeydown="if(event.key==='Enter')okKg('${esc(p.codigo)}')" oninput="{let x=num(this.value);if(x>=50)x=x/1000;$('#kgPr').textContent=plata(x*${precio(p)})}">
+  <label>Kilos</label><input id="kgIn" inputmode="decimal" placeholder="ej: 1,250 o 250 g" autofocus onkeydown="if(event.key==='Enter')okKg('${esc(p.k)}')" oninput="{let x=num(this.value);if(x>=50)x=x/1000;$('#kgPr').textContent=plata(x*${precio(p)})}">
   <div class="resu"><span>Importe</span><b id="kgPr">$ 0</b></div>
-  <label>…o poné cuánta plata quiere llevar ($)</label><input id="kgPlata" inputmode="decimal" placeholder="ej: 1000" onkeydown="if(event.key==='Enter')okKg('${esc(p.codigo)}')" oninput="{const m=numP(this.value),pr=${precio(p)};if(m>0&&pr>0){const g=Math.round(m/pr*1000);$('#kgIn').value=kgTxt(g/1000);$('#kgPr').textContent=plata(m)+' → '+g+' g'}}">
-  <div class="acc"><button class="b-no" onclick="cerrar()">Cancelar</button><button class="b-ok" onclick="okKg('${esc(p.codigo)}')">Agregar</button></div>`)}
-function okKg(cod){const p=PROD.find(x=>x.codigo===cod);let t=String($('#kgIn').value).trim().toLowerCase(),q,m;if(m=t.match(/^(\d+(?:[.,]\d+)?)\s*(g|gr|grs|gramos)$/))q=num(m[1])/1000;else if(m=t.match(/^(\d+(?:[.,]\d+)?)\s*kg?s?\s*(?:y\s*)?(\d+)\s*(?:g|gr|grs|gramos)?$/))q=num(m[1])+(+m[2])/1000;else q=num(t.replace(/\s*(kg|kgs|kilos?)$/,''));if(!(q>0))return toast('Poné los kilos');
+  <label>…o poné cuánta plata quiere llevar ($)</label><input id="kgPlata" inputmode="decimal" placeholder="ej: 1000" onkeydown="if(event.key==='Enter')okKg('${esc(p.k)}')" oninput="{const m=numP(this.value),pr=${precio(p)};if(m>0&&pr>0){const g=Math.round(m/pr*1000);$('#kgIn').value=kgTxt(g/1000);$('#kgPr').textContent=plata(m)+' → '+g+' g'}}">
+  <div class="acc"><button class="b-no" onclick="cerrar()">Cancelar</button><button class="b-ok" onclick="okKg('${esc(p.k)}')">Agregar</button></div>`)}
+function okKg(cod){const p=PROD.find(x=>x.k===cod);let t=String($('#kgIn').value).trim().toLowerCase(),q,m;if(m=t.match(/^(\d+(?:[.,]\d+)?)\s*(g|gr|grs|gramos)$/))q=num(m[1])/1000;else if(m=t.match(/^(\d+(?:[.,]\d+)?)\s*kg?s?\s*(?:y\s*)?(\d+)\s*(?:g|gr|grs|gramos)?$/))q=num(m[1])+(+m[2])/1000;else q=num(t.replace(/\s*(kg|kgs|kilos?)$/,''));if(!(q>0))return toast('Poné los kilos');
   if(q>=50){if(confirm('Pusiste '+kgTxt(q)+'. ¿Son '+kgTxt(q)+' GRAMOS? Tocá Aceptar y lo cargo como '+kgTxt(q/1000)+' kg.'))q=q/1000;else if(!confirm('¿Seguro que son '+kgTxt(q)+' KILOS?'))return}
-  carrito.push({codigo:cod,nombre:p.nombre,cantidad:Math.round(q*1000)/1000,unidad:'kg',precio:precio(p),iva:p.iva});cerrar();$('#bus').value='';pintarGrid();pintarCarrito()}
+  carrito.push({k:cod,codigo:p.codigo,nombre:p.nombre,cantidad:Math.round(q*1000)/1000,unidad:'kg',precio:precio(p),iva:p.iva});cerrar();$('#bus').value='';pintarGrid();pintarCarrito()}
 function total(){return Math.round(carrito.reduce((a,it)=>a+it.cantidad*it.precio,0)*100)/100}
 function pintarCli(){const c=cliente;let t='Consumidor Final';
   if(c.id){const s=ES_ADMIN?(SALDOS[c.id]||0):0;t=`👤 <b>${esc(c.nombre)}</b> <span class="muted">${COND[c.tipo]||''}${c.doc?' · '+esc(c.doc):''}${s?' · debe '+plata(s):''}</span>`}
