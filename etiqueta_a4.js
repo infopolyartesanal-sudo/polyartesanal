@@ -3,7 +3,14 @@
    d = {nombre, peso, ingredientes, contiene, elab, vence, rne, porcion, filas:[[nombre, porción, %VD, cada 100 g, esSub]]} */
 (function () {
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function simple(d) {
+    return '<div class="et s"><div class="marca"><b>Poly</b> <i>Artesanal</i><span>PANADERÍA DE AUTOR</span></div>' +
+      '<div class="snom">' + esc(d.nombre) + '</div>' +
+      '<div class="sfe">Fecha: <b>' + esc(d.elab || '____/____/____') + '</b></div>' +
+      '<div class="scons">' + esc(d.conservacion || 'Conservar en heladera 15 días · Freezer 2 meses') + '</div></div>';
+  }
   function una(d) {
+    if (d.simple) return simple(d);
     var filas = (d.filas || []).map(function (f) {
       return '<tr' + (f[4] ? ' class="sub"' : '') + '><td>' + esc(f[0]) + '</td><td>' + esc(f[1]) + '</td><td>' + esc(f[2]) + '</td></tr>';
     }).join('');
@@ -40,6 +47,8 @@
       '.por{font-size:4.8pt;text-align:center;margin:.5mm 0}table{width:100%;border-collapse:collapse;font-size:4.7pt;line-height:1.15}' +
       'th{font-weight:700;text-align:right;border-bottom:.2mm solid #0C461F}th:first-child{text-align:left}td{padding:.15mm 0;border-bottom:.1mm solid #ddd}td+td{text-align:right;white-space:nowrap;padding-left:.8mm}tr.sub td:first-child{padding-left:1.5mm}' +
       '.vd{font-size:3.6pt;line-height:1.15;color:#444;margin-top:auto;padding-top:.5mm}' +
+      '.et.s{display:flex;flex-direction:column;justify-content:space-between;padding:5mm 7mm;text-align:center}.et.s .marca{font-size:12pt;padding-bottom:1.5mm}.et.s .marca span{font-size:6pt}' +
+      '.snom{font-family:"Playfair Display",serif;font-weight:700;font-size:17pt;line-height:1.1;color:#0C461F}.sfe{font-size:11pt}.scons{font-size:9pt;font-weight:700;color:#0C461F;border-top:.4mm solid #C9A84C;padding-top:1.5mm}' +
       '@media screen{body{background:#888}.hoja{background:#fff;margin:10px auto;box-shadow:0 2px 8px rgba(0,0,0,.3)}.et{outline:1px dashed #ccc}}' +
       '</style></head><body>' + h + '</body></html>';
   };

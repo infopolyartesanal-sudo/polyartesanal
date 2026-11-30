@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <!-- poly-seguridad -->
-<script src="etiqueta_a4.js?v=1"></script>
+<script src="etiqueta_a4.js?v=2"></script>
 <script>
 /* Seguridad: cada pedido a la base va firmado con la sesión de quien está usando el sistema */
 (function () {
@@ -1517,7 +1517,9 @@ async function etiquetasA4(id){const r=recMap[id];if(!r)return;
   const n=calcNut(r);const hoy=new Date().toISOString().slice(0,10);
   modal(`<h2>🏷️ Etiquetas A4 · ${esc(r.nombre)}</h2><p class="muted">Hoja A4 adhesiva de 10 etiquetas (2 x 5, 105 x 59 mm). Revisá el texto antes de imprimir.</p>
   ${n.faltan.filter(f=>!/molde|bolsa|alcohol/i.test(f.nombre||'')).length?`<p style="color:var(--rojo);font-size:13px">⚠️ Faltan valores nutricionales de: ${esc(n.faltan.filter(f=>!/molde|bolsa|alcohol/i.test(f.nombre||'')).map(f=>f.nombre).join(', '))}</p>`:''}
+  <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="etS" checked style="width:auto"> Etiqueta simple: solo nombre, fecha y conservación</label>
   <label>Nombre en la etiqueta</label><input id="etN" value="${esc(r.nombre)}">
+  <label>Conservación (etiqueta simple)</label><input id="etK" value="Conservar en heladera 15 días · Freezer 2 meses">
   <div class="fila"><div><label>Peso neto</label><input id="etP" value="${r.peso_unidad_g?fnum(r.peso_unidad_g,0)+' g':''}"></div>
   <div><label>Fecha de elaboración</label><input id="etE" type="date" value="${hoy}"></div><div><label>Vida útil (días)</label><input id="etV" type="number" value="30"></div>
   <div><label>Cantidad de etiquetas</label><input id="etC" type="number" value="10"></div></div>
@@ -1527,7 +1529,7 @@ async function etiquetasA4(id){const r=recMap[id];if(!r)return;
   <div class="acciones" style="margin-top:12px"><button class="btn" onclick="etiquetasA4Imprimir('${id}')">🖨️ Imprimir</button><button class="btn sec" onclick="verNutricion('${id}')">Ver tabla nutricional</button></div>`)}
 function etiquetasA4Imprimir(id){const r=recMap[id];const n=calcNut(r);const e=$('#etE').value?new Date($('#etE').value+'T12:00'):null;const dias=+$('#etV').value||0;
   const filas=NUT_CAMPOS.map(([k,l,u])=>[l.trim(),n.porc?fmtNut(n.porc[k],k)+' '+u+(k==='kcal'?' = '+Math.round(n.porc[k]*4.184)+' kJ':''):'—',n.porc?vdNut(n.porc[k],k):'—','',l!==l.trim()]);
-  const d={nombre:$('#etN').value.trim(),peso:$('#etP').value.trim(),ingredientes:$('#etI').value.trim(),contiene:$('#etA').value.trim(),rne:$('#etR').value.trim(),
+  const d={simple:$('#etS').checked,conservacion:$('#etK').value.trim(),nombre:$('#etN').value.trim(),peso:$('#etP').value.trim(),ingredientes:$('#etI').value.trim(),contiene:$('#etA').value.trim(),rne:$('#etR').value.trim(),
     elab:e?fechaEt(e):'',vence:e&&dias?fechaEt(new Date(e.getTime()+dias*864e5)):'',porcion:n.porG?(r.porcion_desc||'1 porción')+' ('+fmtNut(n.porG)+' g)':'—',filas};
   const w=window.open('','_blank');if(!w)return toast('Permití las ventanas emergentes para imprimir');
   w.document.write(etiquetasA4Doc(d,+$('#etC').value||10).replace('</body>','<script>document.fonts.ready.then(function(){setTimeout(function(){window.print()},300)})<\/script></body>'));w.document.close()}
