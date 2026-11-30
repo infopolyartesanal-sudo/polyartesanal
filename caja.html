@@ -480,6 +480,10 @@ function abrirCobro2(){if(!carrito.length)return;const t=total();PAGOS=[];PROP={
   <div id="pagos"></div><div id="propBox"></div><div id="pagoRes" style="margin-top:12px"></div>
   <div class="acc"><button class="b-no" onclick="cerrar()">Volver</button><button class="b-ok b-sf" id="bSin" onclick="confirmar(false)" disabled title="Entra a la caja y descuenta stock, pero no emite factura">💵 Cobrar</button><button class="b-ok" id="bOk" onclick="confirmar(true)" disabled>🧾 Cobrar y facturar</button></div>`);
   pintarRemito();
+  // Pedido online con seña: la seña ya entró por transferencia; se pone como pago y solo queda cobrar el saldo.
+  // La factura y el ticket salen por el total del pedido.
+  if(PEDIDO&&PEDIDO.sena>0){PAGOS.push({medio:SENA,monto:Math.min(PEDIDO.sena,t),recibe:null});pintarPagos();
+    toast('Ya pagó seña '+plata(Math.min(PEDIDO.sena,t))+': cobrá el saldo de '+plata(Math.max(0,t-PEDIDO.sena)),5000)}
 }
 function pintarRemito(){const b=$('#remBox');if(!b)return;if(!REM.on){b.innerHTML='';return}
   b.innerHTML=`<div style="border:1px solid var(--brd);border-radius:10px;padding:10px;margin-bottom:10px;background:var(--bg)">
@@ -501,8 +505,8 @@ function pintarPagos(){const t=total();
     ${p.medio==='Efectivo'?`<div class="pago"><span class="muted">Con cuánto paga</span><input id="pr${k}" value="${p.recibe==null?'':p.recibe}" placeholder="opcional" inputmode="decimal" oninput="PAGOS[${k}].recibe=this.value===''?null:numP(this.value);resPago()" onkeydown="if(event.key==='Enter')confirmar()"><span></span></div>`:''}`).join('');pintarPropina();resPago()}
 // Propina: solo en pagos online (QR, transferencia, tarjetas). No es parte de la venta: no se factura ni suma al total,
 // pero entra junto con el cobro online y se suma en el control online del cierre.
-let PROP={monto:0,medio:null};
-function pintarPropina(){const b=$('#propBox');if(!b)return;const on=PAGOS.filter(p=>MEDIOS_ON.includes(p.medio)||(!['Efectivo','Cuenta corriente'].includes(p.medio)));
+let PROP={monto:0,medio:null};const SENA='Seña online (ya pagada)';
+function pintarPropina(){const b=$('#propBox');if(!b)return;const on=PAGOS.filter(p=>p.medio!==SENA&&(MEDIOS_ON.includes(p.medio)||(!['Efectivo','Cuenta corriente'].includes(p.medio))));
   if(!on.length){PROP={monto:0,medio:null};b.innerHTML='';return}
   if(!on.some(p=>p.medio===PROP.medio))PROP.medio=on[0].medio;const t=total();
   b.innerHTML=`<div style="border:1px solid var(--brd);border-radius:10px;padding:10px;margin-top:10px;background:var(--bg)">
