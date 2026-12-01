@@ -143,8 +143,8 @@
   .tb{background:#ffffff;border:1px solid #b5dcf3;color:#0f3550;border-radius:4px;padding:6px 10px;font-size:12.5px;font-weight:600;text-transform:uppercase;letter-spacing:.2px}
   .tb:hover{background:#eaf6fe}
   .tb.oro{background:var(--celO);color:#fff;border-color:var(--celO)}
-  #tabsA{height:38px;display:flex;align-items:stretch;gap:0;padding:0 14px;background:#fff;border-bottom:1px solid var(--brd)}
-  #tabsA button{background:none;border:0;border-right:1px solid var(--brd);padding:0 14px;font-size:13px;font-weight:600;color:var(--tx)}
+  #tabsA{height:38px;display:flex;align-items:stretch;gap:0;padding:0 14px;background:#fff;border-bottom:1px solid var(--brd);overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #tabsA button{background:none;border:0;border-right:1px solid var(--brd);padding:0 14px;font-size:13px;font-weight:600;color:var(--tx);flex-shrink:0;white-space:nowrap}
   #tabsA button:last-child{border-right:0}
   #tabsA button.on{color:var(--celO);box-shadow:inset 0 -3px 0 var(--celO)}
   #main{display:grid;grid-template-columns:minmax(470px,40%) 1fr;height:calc(100vh - 82px)}
