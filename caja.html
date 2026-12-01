@@ -453,13 +453,14 @@ async function cargarPedido(id){const p=(window._peds||[]).find(x=>x.id===id);if
   (p.pedidos_clientes_items||[]).forEach(i=>{const n=norm(String(i.producto||'').split(' — ')[0].replace(/\s*\([^)]*\)\s*$/,'')).trim();const pr=(i.codigo&&PROD.find(x=>x.codigo===String(i.codigo)))||PROD.find(x=>norm(x.nombre).trim()===n)||PROD.find(x=>x.codigo===al[n.replace(/[^a-z0-9]+/g,' ').trim()]);
     const kg=i.unidad==='kg'||(pr&&pr.por_kg);
     if(!pr)falt.push(i.producto);
+    if(!pr&&LIBRE){carrito.push({codigo:LIBRE.codigo,nombre:i.producto,cantidad:+i.cantidad,unidad:kg?'kg':'u',precio:+i.precio||0,iva:+LIBRE.iva||21,manual:true,libre:true});return}
     carrito.push({codigo:pr?pr.codigo:null,nombre:pr&&!/ — |\(/.test(i.producto)?pr.nombre:i.producto,cantidad:+i.cantidad,unidad:kg?'kg':'u',precio:+i.precio||(pr?0:0),iva:pr?pr.iva:21,manual:true})});
   const c=CLIENTES.find(x=>x.id===p.cliente_id);
   if(c){const cuit=(c.cuit||'').replace(/\D/g,'');cliente={id:c.id,nombre:c.razon_social||c.nombre,doc:cuit,tipo:cuit.length===11?'ri':'cf',dir:p.direccion||[c.direccion,c.zona].filter(Boolean).join(', '),mayorista:c.tipo==='mayorista'}}
   else cliente={tipo:'cf',nombre:p.cliente||''};
   lista=p.lista_precios==='mayorista'?'mayorista':'minorista';PEDIDO={id:p.id,numero:p.numero,sena:+p.sena||0};
   cerrar();pintarListas();pintarGrid();pintarCarrito();
-  toast('Pedido #'+p.numero+' cargado'+(falt.length?' · ⚠️ sin vincular: '+falt.join(', '):'')+(PEDIDO.sena?' · ya pagó seña '+plata(PEDIDO.sena):''),falt.length?7000:3500)}
+  toast('Pedido #'+p.numero+' cargado'+(falt.length?' · ✍️ van como artículo libre (revisá precio e IVA): '+falt.join(', '):'')+(PEDIDO.sena?' · ya pagó seña '+plata(PEDIDO.sena):''),falt.length?7000:3500)}
 
 // ---------- cobro ----------
 let PAGOS=[];

@@ -2725,7 +2725,7 @@ function renderTareas(){
   var KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpbm9lb2FrdGlybnNjZHBidmRjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAxOTUyNDQsImV4cCI6MjA5NTc3MTI0NH0.4EekjV0KUzr2I_YfikOGZwuvsP_fxlxcg9z2_pU0dvg';
   var H = { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' };
   var productos = [], pedidos = [], carrito = [];
-  var SECT = { panaderia: '🍞 Panadería', pasteleria: '🍰 Pastelería', cocina: '🍳 Cocina' };
+  var SECT = { panaderia: '🍞 Panadería', pasteleria: '🍰 Pastelería', cocina: '🍳 Cocina', salon: '✍️ Artículo libre (no va a ningún sector)' };
   function api(path, opt) { return fetch(SB + path, Object.assign({ headers: H }, opt || {})).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j && j.message) || 'Error'); return j; }); }); }
   function esc(s) { return (s == null ? '' : String(s)).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function plata(n) { return '$' + Math.round(+n || 0).toLocaleString('es-AR'); }
@@ -2940,6 +2940,7 @@ function renderTareas(){
       '<div id="pcs-dirw" style="display:none"><div class="pcs-lb">Dirección de entrega *</div><input id="pcs-dir" class="pcs-in" placeholder="Calle, número, piso/depto, barrio"></div>' +
       '<div class="pcs-lb">Productos *</div><input id="pcs-bus" class="pcs-in" placeholder="🔎 Buscar producto (ej: torta, medialunas, empanadas)" oninput="pcsBuscar()" autocomplete="off">' +
       '<div id="pcs-res" style="max-height:200px;overflow-y:auto;border:1px solid #eee;border-radius:8px;display:none;margin:-4px 0 8px"></div>' +
+      '<button type="button" class="pcs-b" style="background:#fff;color:#6A1B9A;border:1.5px dashed #6A1B9A;width:100%;margin:-2px 0 8px" onclick="pcsLibre()">✍️ Artículo libre (algo que no está en la lista)</button><div id="pcs-libre" style="display:none;background:#faf5ff;border-radius:10px;padding:10px;margin:0 0 8px"></div>' +
       '<div id="pcs-car"></div>' +
       '<div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><div class="pcs-lb">Seña</div><input id="pcs-sena" class="pcs-in" type="number" inputmode="decimal" placeholder="0" oninput="pcsTotales()"></div><div style="flex:1"><div class="pcs-lb">Pagó la seña con</div><select id="pcs-medio" class="pcs-in"><option value="">—</option><option>Efectivo</option><option>Mercado Pago / QR</option><option>Transferencia</option><option>Tarjeta</option></select></div></div>' +
       '<div class="pcs-lb">Notas (dedicatoria, sin TACC, decoración…)</div><input id="pcs-not" class="pcs-in">' +
@@ -2968,6 +2969,26 @@ function renderTareas(){
     var pr = precioDe(p);
     if (ya) ya.cantidad += 1; else carrito.push({ receta_id: p.id, producto: nomVenta(p), sector: p.sector || 'panaderia', cantidad: 1, unidad: p.unidad_venta || 'u', precio: pr[0], origen: pr[1] });
     document.getElementById('pcs-bus').value = ''; document.getElementById('pcs-res').style.display = 'none';
+    pcsPintarCarrito();
+  };
+  // Artículo libre: descripción, cantidad y precio a mano. No lo produce ningún sector (queda listo para entregar) y en la Caja se cobra como "artículo libre".
+  window.pcsLibre = function () {
+    var w = document.getElementById('pcs-libre'); if (!w) return;
+    if (w.style.display === 'block') { w.style.display = 'none'; return; }
+    w.style.display = 'block';
+    w.innerHTML = '<div class="pcs-lb">¿Qué es? *</div><input id="pcs-lD" class="pcs-in" placeholder="ej: Torta de cumpleaños especial, caja de regalo…">' +
+      '<div style="display:flex;gap:8px"><div style="width:90px"><div class="pcs-lb">Cantidad *</div><input id="pcs-lQ" class="pcs-in" type="number" inputmode="decimal" value="1"></div>' +
+      '<div style="flex:1"><div class="pcs-lb">Precio por unidad ($, final) *</div><input id="pcs-lP" class="pcs-in" type="number" inputmode="decimal" placeholder="0"></div></div>' +
+      '<button type="button" class="pcs-b" style="width:100%" onclick="pcsLibreOk()">Agregar al pedido</button>';
+    setTimeout(function () { var d = document.getElementById('pcs-lD'); if (d) d.focus(); }, 50);
+  };
+  window.pcsLibreOk = function () {
+    var d = (document.getElementById('pcs-lD').value || '').trim(), q = +document.getElementById('pcs-lQ').value || 0, pr = +document.getElementById('pcs-lP').value || 0;
+    if (!d) return aviso('Escribí qué es');
+    if (!(q > 0)) return aviso('Poné la cantidad');
+    if (!(pr > 0)) return aviso('Poné el precio');
+    carrito.push({ receta_id: null, producto: d, sector: 'salon', cantidad: q, unidad: 'u', precio: pr, origen: 'libre', manual: true, libre: true });
+    document.getElementById('pcs-libre').style.display = 'none';
     pcsPintarCarrito();
   };
   window.pcsPrecio = function (k, v) { carrito[k].precio = Math.max(0, +v || 0); carrito[k].manual = true; pcsPintarCarrito(); };
@@ -3004,7 +3025,7 @@ function renderTareas(){
     var body = { cliente: v('pcs-cli'), telefono: v('pcs-tel'), fecha_retiro: v('pcs-fec'), hora_retiro: v('pcs-hora'), envio: document.getElementById('pcs-env').checked, direccion: v('pcs-dir'),
       sena: v('pcs-sena') || 0, sena_medio: v('pcs-medio'), notas: v('pcs-not'), creado_por: u.usuario || 'salon', lista_precios: lista, cliente_id: lista === 'mayorista' ? cliId : null, items: items };
     api('rpc/crear_pedido_cliente', { method: 'POST', body: JSON.stringify({ p: body }) }).then(function (r) {
-      pcsCerrar(); aviso('✅ Pedido #' + r.numero + ' guardado. Se avisó a ' + Array.from(new Set(items.map(function (i) { return (SECT[i.sector] || i.sector); }))).join(', '));
+      pcsCerrar(); var avs = Array.from(new Set(items.filter(function (i) { return i.sector !== 'salon'; }).map(function (i) { return (SECT[i.sector] || i.sector); }))); aviso('✅ Pedido #' + r.numero + ' guardado.' + (avs.length ? ' Se avisó a ' + avs.join(', ') : ''));
       if (typeof addToLog === 'function') addToLog('🧾 Pedido de cliente #' + r.numero + ' — ' + body.cliente);
       cargarPedidos();
     }).catch(function (e) {
