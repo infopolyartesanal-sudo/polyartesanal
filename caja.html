@@ -363,9 +363,11 @@ function famColor(c){for(const [r,col] of FAM)if(r.test(String(c)))return col;re
 function sigla(n){const w=norm(n).replace(/[^a-z0-9 ]/g,' ').trim().split(/\s+/);return (w.length>1&&w[0].length<=3?w.map(x=>x[0]).join('').slice(0,3):w[0].slice(0,3)).toUpperCase()}
 function btnProd(p){const pr=precio(p);return `<button class="pr${pr?'':' sin'}" onclick="agregar('${esc(p.k)}')" title="Código ${esc(p.codigo)}"><div class="av" style="--a:${famColor(p.codigo)}">${esc(sigla(p.nombre))}</div><b>${esc(p.nombre)}</b><span>${pr?plata(pr)+(p.por_kg?' /kg':''):'sin precio'}</span></button>`}
 function buscar(q){q=norm(q).trim();if(!q)return [];const w=q.split(/\s+/);return PROD.filter(p=>p.codigo===q||w.every(x=>norm(p.nombre).includes(x)))}
+// Artículo libre: siempre a mano en la grilla (y al buscar "libre"), para productos hechos a pedido que no están en la lista de precios
+function btnLibre(){return LIBRE?`<button class="pr" onclick="articuloLibre()" title="Producto que no está en la lista: descripción, precio e IVA a mano"><div class="av" style="--a:#6A1B9A">✍️</div><b>Artículo libre</b><span>precio a mano</span></button>`:''}
 function pintarGrid(){const q=$('#bus').value;let h='';
-  if(q.trim()){const r=buscar(q);h=r.length?r.map(btnProd).join(''):'<div class="sec">No encontré ese producto</div>'}
-  else{const top=TOP.map(c=>PROD.find(p=>p.k===c)).filter(Boolean);
+  if(q.trim()){const r=buscar(q);const lib=/^\s*(art[ií]culo\s*)?libre/i.test(q)||/^\s*art[ií]c/i.test(q)?btnLibre():'';h=(r.length||lib)?lib+r.map(btnProd).join(''):'<div class="sec">No encontré ese producto</div>'}
+  else{h+=btnLibre();const top=TOP.map(c=>PROD.find(p=>p.k===c)).filter(Boolean);
     if(top.length)h+='<div class="sec">⭐ Los más vendidos</div>'+top.map(btnProd).join('');
     h+='<div class="sec">Todos</div>'+PROD.filter(p=>!TOP.includes(p.k)).map(btnProd).join('')}
   $('#grid').innerHTML=h}
