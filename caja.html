@@ -333,7 +333,8 @@ async function cargar(){
     // Variedades con precio propio (ej: Pan dulce): cada una es un botón aparte, mismo código
     const vs=(x.variantes||[]).filter(v=>+v.lpu>0||+v.may>0||+v.pey>0);
     if(!vs.length){PROD.push(Object.assign({},x,{k:x.codigo}));return}
-    vs.forEach((v,i)=>PROD.push(Object.assign({},x,{k:x.codigo+'#'+i,nombre:x.nombre+' — '+v.n,precio_lpu:+v.lpu||x.precio_lpu,precio_may:+v.may||x.precio_may,precio_pey:+v.pey||x.precio_pey})))});
+    // Se muestran TODAS las variedades: las que no tienen precio propio usan el precio del artículo
+    (x.variantes||[]).forEach((v,i)=>PROD.push(Object.assign({},x,{k:x.codigo+'#'+i,nombre:x.nombre+' — '+v.n,precio_lpu:+v.lpu||x.precio_lpu,precio_may:+v.may||x.precio_may,precio_pey:+v.pey||x.precio_pey})))});
   CFG=(cfg&&cfg[0]&&cfg[0].valor)||{};
   CLIENTES=cl||[];SALDOS={};(cc||[]).forEach(m=>{SALDOS[m.cliente_id]=(SALDOS[m.cliente_id]||0)+(+m.monto||0)});
   TOP=(ci||[]).map(String).filter(c=>PROD.some(p=>p.k===c)).slice(0,24);
