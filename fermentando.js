@@ -52,7 +52,7 @@
   // Panadería: solo lo que todavía tiene (fermentadora / panadería). Lo que va a la cámara lo sigue Cocina (Leudado),
   // lo que se manda a cocinar lo ve Madrugada y lo que va al freezer pasa a ser stock del freezer.
   var MODO = EN_MADRUGADA ? 'madrugada' : EN_COCINA ? 'cocina' : 'panaderia';
-  var FILTRO_API = { panaderia: '&estado=eq.fermentando&ubicacion=in.(fermentadora,panaderia)', cocina: '&estado=eq.fermentando&ubicacion=eq.camara', madrugada: '&estado=in.(fermentando,a_cocinar)' }[MODO];
+  var FILTRO_API = { panaderia: '&estado=eq.fermentando', cocina: '&estado=eq.fermentando&ubicacion=eq.camara', madrugada: '&estado=in.(fermentando,a_cocinar)' }[MODO];
   var TITULO = { panaderia: '🫧 Masas fermentando en Panadería', cocina: '🫧 Masas en la cámara (leudado)', madrugada: '🫧 Masas fermentando y para cocinar' }[MODO];
 
   var css = document.createElement('style');
@@ -198,17 +198,17 @@
   }
 
   // ── Panel con todas las masas
-  var FILTRO = 'todas', DATA = [];
+  var FILTRO = 'todas', DATA = [], DATA_TODO = [];
   async function panel() {
-    var filtros = MODO === 'cocina' ? '' : '<div class="fermSeg" style="margin-bottom:8px"><button type="button" data-f="todas">Todas</button>' + (MODO === 'madrugada' ? '<button type="button" data-f="camara">❄️ Cámara</button>' : '') + '<button type="button" data-f="fermentadora">🌡️ Ferment.</button><button type="button" data-f="panaderia">🥖 Panadería</button></div>';
-    var o = modal('<h3>' + TITULO + '</h3>' + (MODO === 'panaderia' ? '<p class="muted" style="margin:0 0 8px;font-size:12px">Lo que pasa a la cámara lo sigue Cocina (Leudado); lo que mandás a cocinar, Madrugada; lo que va al freezer queda como stock.</p>' : '') + filtros +
+    var filtros = MODO === 'cocina' ? '' : '<div class="fermSeg" style="margin-bottom:8px"><button type="button" data-f="todas">Todas</button>' + '<button type="button" data-f="camara">❄️ Cámara</button>' + '<button type="button" data-f="fermentadora">🌡️ Ferment.</button><button type="button" data-f="panaderia">🥖 Panadería</button></div>';
+    var o = modal('<h3>' + TITULO + '</h3>' + (MODO === 'panaderia' ? '<p class="muted" style="margin:0 0 8px;font-size:12px">Si la horneás vos, tocá 🏪 Hornear y mandar al Salón. Lo de la cámara está en el filtro ❄️ Cámara. Lo que mandás a cocinar lo ve Madrugada; lo que va al freezer queda como stock.</p>' : '') + filtros +
       '<input id="fBus" placeholder="Buscar por código o masa…" style="margin-bottom:4px"><div id="fLis"><p class="muted">Cargando…</p></div><button type="button" class="fermSec" id="fCer">Cerrar</button>');
     document.getElementById('fCer').onclick = cerrar;
     function pintar() {
       if (!document.getElementById('fLis')) return;
       o.querySelectorAll('[data-f]').forEach(function (b) { b.classList.toggle('on', b.dataset.f === FILTRO); });
       var q = (document.getElementById('fBus').value || '').toLowerCase();
-      var L = DATA.filter(function (r) { return (FILTRO === 'todas' || r.ubicacion === FILTRO || r.estado === 'a_cocinar') && (!q || (r.codigo + ' ' + r.receta).toLowerCase().indexOf(q) >= 0); })
+      var L = (FILTRO === 'camara' ? DATA_TODO : DATA).filter(function (r) { return (FILTRO === 'todas' || r.ubicacion === FILTRO || r.estado === 'a_cocinar') && (!q || (r.codigo + ' ' + r.receta).toLowerCase().indexOf(q) >= 0); })
         .map(function (r) { return { r: r, e: estado(r) }; })
         .sort(function (a, b) { return ORDEN[b.e.n] - ORDEN[a.e.n] || (a.e.falta || 0) - (b.e.falta || 0); });
       var porRec = {}; L.forEach(function (x) { porRec[x.r.receta] = (porRec[x.r.receta] || 0) + 1; });
@@ -235,7 +235,7 @@
             '<div style="font-size:12px;margin-top:2px">Entró ' + fecha(r.ingreso_at) + (r.fermentar_horas ? ' · fermenta ' + horasTxt(r.fermentar_horas) : '') + (r.ingreso_por ? ' · ' + esc(r.ingreso_por) : '') + '</div>' +
             (r.notas ? '<div style="font-size:13px;margin-top:2px">📝 ' + esc(r.notas) + '</div>' : '') +
             '<div class="fermAcc">' + (EN_MADRUGADA && window.cocinarMasa ? '<button type="button" data-a="hornear" data-id="' + r.id + '" style="background:#1565c0!important;color:#fff!important;border-color:#1565c0!important;font-weight:700">🔥 Hornear y mandar al Salón</button>'
-              : '<button type="button" data-a="a_cocinar" data-id="' + r.id + '" style="background:#1565c0!important;color:#fff!important;border-color:#1565c0!important;font-weight:700">🔥 Mandar a cocinar</button>') + '<button type="button" data-a="tiempo" data-id="' + r.id + '">⏱ Tiempo</button>' +
+              : '<button type="button" data-a="salon" data-id="' + r.id + '" style="background:#2E7D32!important;color:#fff!important;border-color:#2E7D32!important;font-weight:700">🏪 Hornear y mandar al Salón</button>' + '<button type="button" data-a="a_cocinar" data-id="' + r.id + '" style="background:#1565c0!important;color:#fff!important;border-color:#1565c0!important;font-weight:700">🔥 Mandar a cocinar</button>') + '<button type="button" data-a="tiempo" data-id="' + r.id + '">⏱ Tiempo</button>' +
             '<button type="button" data-a="mover" data-id="' + r.id + '">↔ Mover</button><button type="button" data-a="freezer" data-id="' + r.id + '">🧊 Al freezer</button>' +
             '<button type="button" data-a="print" data-id="' + r.id + '">🖨 Etiqueta</button><button type="button" data-a="descartada" data-id="' + r.id + '" style="color:#b71c1c!important;border-color:#b71c1c!important">🗑 Tirar</button></div></div>';
         }).join('');
@@ -245,11 +245,12 @@
     document.getElementById('fBus').oninput = pintar;
     document.getElementById('fLis').onclick = async function (ev) {
       var b = ev.target.closest('button[data-a]'); if (!b) return;
-      var r = DATA.find(function (x) { return String(x.id) === b.dataset.id; }); if (!r) return;
+      var r = DATA_TODO.find(function (x) { return String(x.id) === b.dataset.id; }); if (!r) return;
       var a = b.dataset.a;
       if (a === 'print') return imprimir([r], false);
       if (a === 'tiempo') return cambiarTiempo(r);
       if (a === 'hornear') { cerrar(); return window.cocinarMasa(r); }
+      if (a === 'salon') return alSalon(r);
       var p = { id: r.id, accion: a };
       if (a === 'mover') return mover(r);
       if (a === 'freezer') return aFreezer(r.receta, r, panel);
@@ -314,6 +315,54 @@
         if (r) { await refrescar(); panel(); } else if (alVolver) alVolver();
         alert('✅ ' + q + ' u de ' + nom + ' sumadas al freezer.');
       } catch (e) { b.disabled = false; b.textContent = '🧊 Mandar al freezer'; alert(e.message); }
+    };
+  }
+
+
+  // ── Hornear y mandar al Salón (Panadería / Cocina): la masa ya descontó la materia prima al ponerse a fermentar,
+  // así que acá solo se manda lo horneado a Recepción del Salón (con el producto como se vende) y la masa sale de la lista.
+  function nrm2(t) { return nrm(t).replace(/\s+/g, ' ').trim(); }
+  async function alSalon(r) {
+    modal('<h3>🏪 Hornear y mandar al Salón</h3><p class="muted" style="margin:0;font-size:14px"><b>' + esc(r.codigo) + '</b> · ' + esc(r.receta) + (r.contenido ? ' · ' + esc(r.contenido) : '') + '</p><div id="slBody"><p class="muted">Cargando productos del local…</p></div>');
+    var P = [], A = [];
+    try {
+      var x = await Promise.all([fetch(URL_ + 'productos_venta?select=codigo,nombre,por_kg&activo=eq.true&order=nombre.asc', { headers: hdr() }).then(function (q) { return q.json(); }),
+        fetch(URL_ + 'productos_venta_alias?select=alias,codigo', { headers: hdr() }).then(function (q) { return q.json(); })]);
+      P = Array.isArray(x[0]) ? x[0] : []; A = Array.isArray(x[1]) ? x[1] : [];
+    } catch (e) {}
+    if (!document.getElementById('slBody')) return;
+    if (!P.length) { document.getElementById('slBody').innerHTML = '<p style="color:#b71c1c">No pude leer los productos del local. Probá de nuevo.</p><button type="button" class="fermSec" id="slNo">Volver</button>'; document.getElementById('slNo').onclick = panel; return; }
+    var k = nrm2(r.receta), al = A.find(function (a) { return nrm2(a.alias) === k; });
+    var sel = al ? String(al.codigo) : '';
+    if (!sel) { var m = P.map(function (p) { return [parecido(r.receta, p.nombre), p]; }).sort(function (a, b) { return b[0] - a[0]; })[0]; if (m && m[0] > 0) sel = String(m[1].codigo); }
+    var q0 = parseFloat(String(r.contenido || '').replace(',', '.'));
+    document.getElementById('slBody').innerHTML = '<label>¿Cómo se vende en el local?</label><select id="slProd"><option value="">Elegí…</option>' +
+      P.map(function (p) { return '<option value="' + esc(p.codigo) + '"' + (String(p.codigo) === sel ? ' selected' : '') + '>' + esc(p.nombre) + (p.por_kg ? ' (kg)' : '') + '</option>'; }).join('') + '</select>' +
+      '<label id="slQL">¿Cuántos salieron?</label><input id="slQ" type="text" inputmode="decimal" value="' + (q0 > 0 ? String(q0).replace('.', ',') : '') + '" placeholder="ej: 10">' +
+      '<p class="muted" style="font-size:12px">Va a Recepción del Salón: la vendedora lo confirma y suma al stock. La masa sale de la lista de fermentación. La materia prima ya se descontó cuando se puso a fermentar.</p>' +
+      '<button type="button" class="fermOk" id="slOk" style="background:#2E7D32!important">🏪 Mandar al Salón</button><button type="button" class="fermSec" id="slNo">Volver</button>';
+    function porKg() { var p = P.find(function (y) { return String(y.codigo) === document.getElementById('slProd').value; }); return !!(p && p.por_kg); }
+    function etiqueta() { document.getElementById('slQL').textContent = porKg() ? '¿Cuántos kilos salieron?' : '¿Cuántas unidades salieron?'; }
+    document.getElementById('slProd').onchange = etiqueta; etiqueta();
+    document.getElementById('slNo').onclick = panel;
+    document.getElementById('slOk').onclick = async function () {
+      var cod = document.getElementById('slProd').value, q = parseFloat(String(document.getElementById('slQ').value).replace(',', '.'));
+      if (!cod) { alert('Elegí cómo se vende en el local.'); return; }
+      if (!(q > 0)) { alert('Poné cuánto salió.'); return; }
+      var kg = porKg();
+      if (kg && q >= 100 && confirm('¿Pusiste ' + q + ' gramos? Aceptar = lo paso a ' + (q / 1000) + ' kg')) q = Math.round(q) / 1000;
+      var p = P.find(function (y) { return String(y.codigo) === cod; }), sector = MODO === 'cocina' ? 'cocina' : 'panaderia';
+      var b = this; b.disabled = true; b.textContent = 'Mandando…';
+      try {
+        var h = hdr(); h.Prefer = 'return=minimal';
+        var res = await fetch(URL_ + 'salon_recepciones', { method: 'POST', headers: h, body: JSON.stringify([{ producto_id: 'pv:' + cod, producto_nombre: p.nombre, cantidad: Math.round(q * 1000) / 1000, unidad: kg ? 'kg' : 'u', sector_origen: sector, destino: 'salon', estado: 'despachado' }]) });
+        if (!res.ok) { var t = await res.text(); throw new Error('No se pudo mandar al Salón' + (t ? ': ' + t.slice(0, 150) : '')); }
+        try { await rpc('masa_actualizar', { id: r.id, accion: 'usada', nota: 'Horneada en ' + (sector === 'cocina' ? 'Cocina' : 'Panadería') + ' y enviada al Salón: ' + String(q).replace('.', ',') + (kg ? ' kg' : ' u') + ' de ' + p.nombre }); }
+        catch (e2) { alert('Se mandó al Salón, pero la masa no salió de la lista: ' + e2.message + '. Sacala con 🗑 o avisale a Poly.'); }
+        if (window.addToLog) try { addToLog('🏪 Horneada y al Salón: ' + r.codigo + ' · ' + String(q).replace('.', ',') + (kg ? ' kg' : ' u') + ' de ' + p.nombre, 'receta'); } catch (e3) {}
+        await refrescar(); panel();
+        alert('✅ Mandado al Salón: ' + String(q).replace('.', ',') + (kg ? ' kg' : ' u') + ' de ' + p.nombre + '. La vendedora lo confirma en Recepción.');
+      } catch (e) { b.disabled = false; b.textContent = '🏪 Mandar al Salón'; alert(e.message); }
     };
   }
 
@@ -398,7 +447,7 @@
   // ── Botón flotante con la cantidad y el color de la peor masa
   var btn = document.createElement('button'); btn.id = 'fermBtn'; btn.type = 'button'; btn.textContent = MODO === 'cocina' ? '🫧 Cámara' : '🫧 Fermentando'; btn.onclick = panel;
   function poner() { if (document.body && !document.getElementById('fermBtn')) document.body.appendChild(btn); }
-  async function refrescar() { DATA = await lista(); pintarBoton(); alarmas(DATA); return DATA; }
+  async function refrescar() { DATA_TODO = await lista(); DATA = MODO === 'panaderia' ? DATA_TODO.filter(function (r) { return r.ubicacion !== 'camara'; }) : DATA_TODO; pintarBoton(); alarmas(DATA); return DATA; }
   function pintarBoton() {
     var peor = 'sin'; DATA.forEach(function (r) { var n = estado(r).n; if (n !== 'cocinar' && ORDEN[n] > ORDEN[peor]) peor = n; });
     var col = { rojo: ['#c62828', '#fff'], naranja: ['#d35f00', '#fff'], amarillo: ['#ffd60a', '#1a1a1a'], blanco: ['#ffffff', '#1a1a1a'], sin: ['#534AB7', '#fff'] }[DATA.length ? peor : 'sin'];

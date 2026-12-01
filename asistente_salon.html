@@ -1045,6 +1045,12 @@ function getStatus(item) {
   if (v < item.minLocal) return 'warn';
   return 'ok';
 }
+// Productos para el Informe y las alertas: el stock real del local (pv:<código>, como se vende).
+// La lista vieja (PRODUCTOS_LOCAL) quedó siempre en 0 desde el sistema nuevo y marcaba todo como agotado.
+function itemsStockReal() {
+  if (!CATALOGO_VENTA_DB) return [];
+  return itemsVentaStock().concat([...PRODUCTOS_LOCAL, ...PRODUCTOS_EXTRA].filter(p => (stockState[p.id] || 0) > 0 && !codigoVentaDe(p.id, p.nombre)));
+}
 
 // ── RENDER STOCK ──────────────────────────────────
 // ── STOCK AGRUPADO POR PRODUCTO DE VENTA ──────────
@@ -1584,8 +1590,9 @@ function renderInforme() {
   // Totals
   const totalIngresos = recepciones.length;
   const totalEgresos = egresos.length;
-  const criticos = [...PRODUCTOS_LOCAL,...PRODUCTOS_EXTRA,...INSUMOS_LOCAL].filter(i=>getStatus(i)==='critical');
-  const bajos = [...PRODUCTOS_LOCAL,...PRODUCTOS_EXTRA,...INSUMOS_LOCAL].filter(i=>getStatus(i)==='warn');
+  const _itemsInf = [...itemsStockReal(), ...INSUMOS_LOCAL];
+  const criticos = _itemsInf.filter(i=>getStatus(i)==='critical');
+  const bajos = _itemsInf.filter(i=>getStatus(i)==='warn');
 
   let html = `
     <div style="padding:12px;font-family:system-ui,sans-serif;">
@@ -1746,9 +1753,8 @@ async function checkAndPublishAlerts_salon() {
   try {
     const alertas = [];
     if (typeof stockState !== 'undefined') {
-      const allItems = [...(typeof PRODUCTOS_LOCAL !== 'undefined' ? PRODUCTOS_LOCAL : []),
-                       ...(typeof PRODUCTOS_EXTRA !== 'undefined' ? PRODUCTOS_EXTRA : []),
-                       ...(typeof INSUMOS_LOCAL !== 'undefined' ? INSUMOS_LOCAL : [])];
+      if (!CATALOGO_VENTA_DB) return; // sin el catálogo de venta no se sabe el stock real: no publicar alertas falsas
+      const allItems = [...itemsStockReal(), ...(typeof INSUMOS_LOCAL !== 'undefined' ? INSUMOS_LOCAL : [])];
       for (const item of allItems) {
         const qty = stockState[item.id] || 0;
         if (qty <= 0) {
@@ -1759,10 +1765,8 @@ async function checkAndPublishAlerts_salon() {
       }
     }
     // Solo publicar si hay cambios (máximo 30 alertas para no saturar)
-    if (alertas.length > 0) {
-      await sbFetch('DELETE', 'alertas_sistema', null, '?sector=eq.salon&leida=eq.false');
-      await sbUpsert('alertas_sistema', alertas.slice(0, 30));
-    }
+    await sbFetch('DELETE', 'alertas_sistema', null, '?sector=eq.salon&leida=eq.false');
+    if (alertas.length > 0) await sbUpsert('alertas_sistema', alertas.slice(0, 30));
   } catch(e) { console.warn('checkAlerts error:', e); }
 
 }
