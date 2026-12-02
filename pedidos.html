@@ -151,7 +151,7 @@ footer{text-align:center;color:#888;font-size:12px;padding:6px 16px 20px}
       <div class="radio" id="rEnv"><label class="on"><input type="radio" name="env" value="0" checked>🏪 Retiro en el local</label><label id="lEnv"><input type="radio" name="env" value="1">🛵 Envío</label></div>
       <div id="bxDir" class="oculto"><label for="cD">Dirección de entrega</label><input id="cD" autocomplete="street-address" placeholder="Calle, número, piso, barrio"><p class="muted" style="margin:4px 0 0">El costo del envío te lo pasamos al confirmar.</p></div>
       <div id="bxLocal"><p class="muted" style="margin:8px 0 0">📍 Galván 3512, Villa Urquiza</p></div>
-      <label for="cF">Día</label><input id="cF" type="date">
+      <label for="cF">Día</label><div id="bxBloq" class="oculto" style="background:#FFF4D6;border:1.5px solid #C9A84C;border-radius:10px;padding:10px 12px;margin:0 0 8px;font-size:14px;line-height:1.35"></div><input id="cF" type="date">
       <label for="cH">Horario</label><select id="cH"></select>
       <label for="cN">Aclaraciones <span class="muted">(opcional)</span></label><textarea id="cN" maxlength="500" placeholder="Ej: la torta con la leyenda 'Feliz cumple Juli'"></textarea>
     </div>
@@ -245,7 +245,17 @@ footer{text-align:center;color:#888;font-size:12px;padding:6px 16px 20px}
     $('lEnv').classList.toggle('oculto', cfg.envio === false && !MAY);
     $('cH').innerHTML = (cfg.franjas || ['Mañana', 'Tarde']).map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('');
     var d = new Date(Date.now() - 3 * 3600e3); d.setUTCDate(d.getUTCDate() + (+cfg.anticipacion_dias || 2));
-    $('cF').min = d.toISOString().slice(0, 10); if (!$('cF').value) $('cF').value = $('cF').min;
+    $('cF').min = d.toISOString().slice(0, 10);
+    // Fechas sin pedidos (evento, feriado…): no se pueden elegir y se avisa a partir de qué día se puede pedir
+    BLOQ = null; var bl = CAT.bloqueo;
+    if (bl && bl.hasta && bl.hasta >= $('cF').min) {
+      var hd = new Date(bl.hasta + 'T12:00:00Z'); hd.setUTCDate(hd.getUTCDate() + 1); var desde2 = hd.toISOString().slice(0, 10);
+      BLOQ = { desde: bl.desde, hasta: bl.hasta, prox: desde2 };
+      if (bl.desde <= $('cF').min) $('cF').min = desde2;
+      $('bxBloq').innerHTML = '⚠️ <b>Ya no estás a tiempo de hacer pedidos ' + rangoTxt(bl.desde > hoyISO() ? bl.desde : hoyISO(), bl.hasta) + '.</b> Podés hacer tu pedido para el <b>' + diaTxt(desde2) + '</b> en adelante.';
+      $('bxBloq').classList.remove('oculto');
+    } else $('bxBloq').classList.add('oculto');
+    if (!$('cF').value || $('cF').value < $('cF').min || enBloq($('cF').value)) $('cF').value = $('cF').min;
     var hay = {}; CAT.productos.forEach(function (p) { if (!esCat(p)) hay[p.sector] = 1; });
     $('chips').innerHTML = Object.keys(GRUPOS).filter(function (k) { return k === 'todos' || k === 'catering' || hay[k]; }).map(function (k) { return '<button data-s="' + k + '"' + (k === SECTOR ? ' class="on"' : '') + '>' + GRUPOS[k] + '</button>'; }).join('');
     Object.keys(CARRO).forEach(function (k) { if (!valida(k)) delete CARRO[k]; }); guardarCarro();
@@ -427,7 +437,17 @@ footer{text-align:center;color:#888;font-size:12px;padding:6px 16px 20px}
       return entrar(r.token).then(function () { toast('¡Listo! Contraseña cambiada 🔑'); });
     }).catch(function (e) { $('eOlv').textContent = e.message; }).then(function () { b.disabled = false; });
   };
-  $('bCarrito').onclick = function () { pintarCarrito(); ver('vCarrito'); };
+  $('bCarrito').onclick = function () { pintarCarrito(); ver('vCarrito'); avisoBloq(); };
+  var BLOQ = null, BLOQ_AVISADO = false;
+  var DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  function hoyISO() { return new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); }
+  function diaTxt(iso) { var d = new Date(iso + 'T12:00:00Z'); return DIAS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' de ' + MESES[d.getUTCMonth()]; }
+  function rangoTxt(a, b) { if (a === b) return 'para el ' + diaTxt(a); var d = new Date(a + 'T12:00:00Z'); return 'del ' + DIAS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' al ' + diaTxt(b); }
+  function enBloq(iso) { return !!(BLOQ && iso && iso >= BLOQ.desde && iso <= BLOQ.hasta); }
+  function avisoBloq() { if (BLOQ && !BLOQ_AVISADO) { BLOQ_AVISADO = true; alert('⚠️ Ya no estás a tiempo de hacer pedidos ' + rangoTxt(BLOQ.desde > hoyISO() ? BLOQ.desde : hoyISO(), BLOQ.hasta) + '.\n\nPodés pedir para el ' + diaTxt(BLOQ.prox) + ' en adelante.'); } }
+  $('cF').addEventListener('change', function () {
+    if (enBloq(this.value)) { alert('⚠️ Ya no estás a tiempo de hacer el pedido para el ' + diaTxt(this.value) + '.\n\nPodés pedir para el ' + diaTxt(BLOQ.prox) + ' en adelante.'); this.value = BLOQ.prox; }
+  });
   $('bSeguir').onclick = function () { ver('vTienda'); };
   $('bVolverT').onclick = function () { ver('vTienda'); };
   $('bOtro').onclick = function () { ver('vTienda'); };
