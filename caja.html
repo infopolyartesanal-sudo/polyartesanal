@@ -422,26 +422,30 @@ function elegirCliente(){modal(`<h3>👤 Cliente</h3>
   <datalist id="clL">${CLIENTES.map(c=>`<option value="${esc(c.nombre)}">${esc((c.razon_social||'')+(c.cuit?' · '+c.cuit:''))}</option>`).join('')}</datalist>
   <div class="acc" style="margin-top:8px"><button class="b-ok" onclick="usarCliente()">Usar este cliente</button></div>
   <hr style="border:0;border-top:1px solid var(--brd);margin:16px 0">
-  <p class="muted">O cargá los datos para la factura:</p>
+  <p class="muted">${cliente.id?'Datos para la factura de <b>'+esc(cliente.nombre||'')+'</b> (si cargás el CUIT queda guardado en el cliente):':'O cargá los datos para la factura:'}</p>
   <div class="fila"><div><label>Condición frente al IVA</label><select id="clT">${Object.entries(COND).map(([k,n])=>`<option value="${k}" ${k===cliente.tipo?'selected':''}>${n}</option>`).join('')}</select></div><div><label>CUIT / DNI</label><input id="clD" inputmode="numeric" value="${esc(cliente.doc||'')}"></div></div>
-  <label>Nombre o razón social</label><input id="clN" value="${esc(cliente.id?'':cliente.nombre||'')}">
+  <label>Nombre o razón social</label><input id="clN" value="${esc(cliente.nombre||'')}">
   <p class="muted" style="margin-top:8px">Responsable inscripto → Factura A. Consumidor final, monotributista o exento → Factura B.</p>
   <div class="acc"><button class="b-no" onclick="cerrar()">Cancelar</button><button class="b-ok" onclick="datosCliente()">Guardar datos</button></div>`)}
 function usarCliente(){const v=$('#clB').value.trim();const c=CLIENTES.find(x=>norm(x.nombre)===norm(v));if(!c)return toast('Elegilo de la lista');
   const cuit=(c.cuit||'').replace(/\D/g,'');cliente={id:c.id,nombre:c.razon_social||c.nombre,doc:cuit||'',tipo:cuit.length===11?'ri':'cf',dir:[c.direccion,c.zona].filter(Boolean).join(', '),mayorista:c.tipo==='mayorista'};
   if(c.lista&&LISTAS[norm(c.lista)])cambiarLista(norm(c.lista));else if(c.tipo==='mayorista')cambiarLista('mayorista');
-  cerrar();pintarCarrito();if(cuit.length===11)toast('Se va a hacer Factura A a nombre de '+cliente.nombre+'. Si es monotributista, cambialo en "Cambiar".',4500)}
+  cerrar();pintarCarrito();if(cuit.length===11)toast('Se va a hacer Factura A a nombre de '+cliente.nombre+'. Si es monotributista, cambialo en "Cambiar".',4500);else toast(cliente.nombre+' no tiene CUIT cargado: va con Factura B. Para Factura A tocá "Cambiar" y cargá el CUIT (queda guardado).',6500)}
 function datosCliente(){const t=$('#clT').value,d=$('#clD').value.replace(/\D/g,''),n=$('#clN').value.trim();
   if(t!=='cf'&&d.length!==11)return toast('Para '+COND[t]+' poné el CUIT (11 números)');if(t!=='cf'&&!n)return toast('Poné el nombre o razón social');
-  cliente={tipo:t,doc:d,nombre:n};cerrar();pintarCarrito()}
+  // Si había un cliente guardado elegido, se mantiene (cuenta corriente, lista, dirección) y el CUIT queda guardado
+  if(cliente.id){cliente=Object.assign({},cliente,{tipo:t,doc:d,nombre:n||cliente.nombre});
+    if(d.length===11){const c=CLIENTES.find(x=>x.id===cliente.id);if(c&&(c.cuit||'').replace(/\D/g,'')!==d){rpc('caja_cliente_cuit',{p_id:cliente.id,p_cuit:d,p_razon:n||''}).then(()=>{c.cuit=d;if(n&&!c.razon_social)c.razon_social=n;toast('CUIT guardado en '+(c.razon_social||c.nombre))}).catch(e=>toast('⚠️ No se pudo guardar el CUIT: '+e.message,6000))}}}
+  else cliente={tipo:t,doc:d,nombre:n};
+  cerrar();pintarCarrito()}
 
 
 // ---------- entregar un pedido confirmado (mayoristas): trae cliente, lista y productos ----------
 async function pedidosEntregar(){if(!TURNO)return toast('Primero abrí el turno');
-  const d0=new Date(Date.now()-3*3600e3-10*864e5).toISOString().slice(0,10),d1=new Date(Date.now()-3*3600e3+3*864e5).toISOString().slice(0,10);
-  let ps=[];try{ps=await api('pedidos_clientes?select=id,numero,cliente,cliente_id,fecha_retiro,hora_retiro,envio,direccion,total,sena,lista_precios,estado,notas,pedidos_clientes_items(producto,cantidad,unidad,precio,codigo)&estado=in.(pendiente,en_produccion,listo)&lista_precios=eq.mayorista&fecha_retiro=gte.'+d0+'&fecha_retiro=lte.'+d1+'&order=fecha_retiro,id')}catch(e){return toast('⚠️ '+e.message)}
+  const d0=new Date(Date.now()-3*3600e3-20*864e5).toISOString().slice(0,10),d1=new Date(Date.now()-3*3600e3+7*864e5).toISOString().slice(0,10);
+  let ps=[];try{ps=await api('pedidos_clientes?select=id,numero,cliente,cliente_id,fecha_retiro,hora_retiro,envio,direccion,total,sena,lista_precios,estado,notas,pedidos_clientes_items(producto,cantidad,unidad,precio,codigo)&estado=in.(pendiente,en_produccion,listo)&fecha_retiro=gte.'+d0+'&fecha_retiro=lte.'+d1+'&order=fecha_retiro,id')}catch(e){return toast('⚠️ '+e.message)}
   window._peds=ps;
-  modal(`<h3>📦 Entregar un pedido mayorista</h3><p class="muted">Pedidos mayoristas confirmados de los últimos 10 días y los próximos 3. Al elegir uno se carga el cliente, la lista y los productos; al cobrar queda como <b>entregado</b>.</p>
+  modal(`<h3>📦 Cobrar y entregar un pedido</h3><p class="muted">Pedidos sin entregar (minoristas y mayoristas). Al elegir uno se carga el cliente, la lista, los productos y la seña; al cobrar se factura, se descuenta el stock <b>una sola vez</b> y queda <b>entregado</b>.</p>
   ${ps.length?ps.map(p=>`<div style="border:1px solid var(--brd);border-radius:10px;padding:10px;margin:8px 0;cursor:pointer" onclick="cargarPedido(${p.id})">
     <div style="display:flex;justify-content:space-between;gap:8px"><b>#${p.numero} · ${esc(p.cliente||'')}</b><span>${plata(p.total)}</span></div>
     <div class="muted" style="font-size:13px">${esc(p.fecha_retiro||'')}${p.hora_retiro?' · '+esc(p.hora_retiro):''} · ${p.envio?'🛵 '+esc(p.direccion||''):'🏪 Retira'}${p.lista_precios==='mayorista'?' · <b>MAYORISTA</b>':''}${+p.sena>0?' · seña '+plata(p.sena):''}</div>
@@ -536,7 +540,8 @@ async function confirmar(facturar){if(facturar===undefined)facturar=true;if(guar
     const venta={id:r.id,fecha:new Date(),items:carrito.slice(),pagos:body.pagos,vuelto,total:r.total,cliente:Object.assign({},cliente),lista,fiscal:r.fiscal_estado};
     if(cliente.id&&body.pagos.some(p=>p.medio==='Cuenta corriente'))SALDOS[cliente.id]=(SALDOS[cliente.id]||0)+body.pagos.find(p=>p.medio==='Cuenta corriente').monto;
     venta.remito=r.remito_nro?{nro:r.remito_nro,dir:REM.dir,notas:REM.notas}:null;
-    carrito=[];cliente={tipo:'cf'};PEDIDO=null;if(lista!=='minorista')cambiarLista('minorista');
+    const eraPedido=!!PEDIDO;carrito=[];cliente={tipo:'cf'};PEDIDO=null;if(lista!=='minorista')cambiarLista('minorista');
+    if(eraPedido)try{if(window.parent!==window&&typeof window.parent.pcsRefrescar==='function')window.parent.pcsRefrescar()}catch(e){}
     if(r.fiscal_estado==='pendiente'){bt.textContent='Facturando en ARCA…';
       try{const j=await pedirCAE(r.id);venta.fiscal='autorizada';venta.cbte=datosCbte(j)}
       catch(e){venta.fiscal='error';toast('⚠️ La venta #'+r.id+' se guardó, pero ARCA no la facturó: '+e.message+'. Reintentá desde 📋 Ventas del turno.',9000)}}
@@ -826,7 +831,11 @@ async function okCC(){const id=+$('#ccC').value,m=numP($('#ccM').value);if(!(m>0
     if(comp)await api('cc_comprobantes',{method:'POST',headers:Object.assign({},H,{Prefer:'return=minimal'}),body:JSON.stringify([Object.assign({mov_id:r.mov_id,cliente_id:id},comp)])});
     SALDOS[id]=+r.saldo;cerrar();toast('✅ Pago registrado'+(comp?' con comprobante':'')+' · saldo '+plata(r.saldo),4000);estadoTurno()}catch(e){toast('⚠️ '+e.message,6000);$('#bCC').disabled=false}}
 
-cargar().catch(e=>{$('#estado').textContent='⚠️ No se pudo cargar: '+e.message});
+const CAJA_LISTA=cargar().catch(e=>{$('#estado').textContent='⚠️ No se pudo cargar: '+e.message});
+// Desde Salón → Pedidos → "🧾 Cobrar / facturar": carga ese pedido en la venta
+window.cajaCargarPedido=async function(id){await CAJA_LISTA;if(!TURNO)return toast('Primero abrí el turno y después volvé a tocar Cobrar en el pedido',6000);
+  if($('#ov').style.display==='flex')cerrar();await cargarPedidoId(+id)};
+(function(){const id=new URLSearchParams(location.search).get('pedido');if(id)window.cajaCargarPedido(id)})();
 setTimeout(()=>$('#bus').focus(),300);
 </script>
 </body>

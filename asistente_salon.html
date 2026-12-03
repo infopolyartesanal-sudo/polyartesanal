@@ -2855,6 +2855,7 @@ function renderTareas(){
     fetch(SB + 'pedidos_clientes?id=eq.' + id, { method: 'PATCH', headers: Object.assign({ Prefer: 'return=minimal' }, H), body: JSON.stringify({ aviso_listo_at: p.aviso_listo_at }) }).catch(function () {});
     pintarLista(); pintarPill();
   };
+  window.pcsRefrescar = function () { try { cargarPedidos(); } catch (e) {} };
   function cargarPedidos() {
     return api('pedidos_clientes?select=*,pedidos_clientes_items(*)&estado=in.(pendiente,en_produccion,listo)&order=fecha_retiro,hora_retiro')
       .then(function (r) {
@@ -2890,7 +2891,8 @@ function renderTareas(){
         its.map(function (i) { var e = estadoItem(i); return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px dashed #eee;font-size:14px"><span>' + esc(i.producto) + ' × ' + (+i.cantidad) + ' ' + esc(i.unidad || 'u') + ' <span style="color:#999;font-size:11px">' + (SECT[i.sector] || i.sector) + '</span></span><span class="pcs-chip" style="background:' + e[1] + ';color:' + e[2] + '">' + e[0] + '</span></div>'; }).join('') +
         (listo ? (waNum(p.telefono) ? (p.aviso_listo_at ? '<div style="font-size:12px;color:#2E7D32;margin-top:8px">✓ Le avisamos que ya está en el local (' + new Date(p.aviso_listo_at).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) + ') · <a href="javascript:pcsAvisarListo(' + p.id + ')" style="color:inherit">reenviar</a></div>' :
           '<button class="pcs-b" style="width:100%;margin-top:10px;background:#1f9e55" onclick="pcsAvisarListo(' + p.id + ')">📲 Avisarle que ya está ' + (p.envio ? 'listo para el envío' : 'para retirar') + '</button>') : '<div style="font-size:12px;color:#C62828;margin-top:8px">Sin WhatsApp válido: avisale por otro medio.</div>') : '') +
-        '<div style="display:flex;gap:8px;margin-top:10px"><button class="pcs-b" style="flex:1;background:' + (listo ? '#2E7D32' : '#9E9E9E') + '" onclick="pcsEntregar(' + p.id + ')">📦 Entregado al cliente</button><button class="pcs-b" style="background:#fff;color:#555;border:1px solid #ccc" onclick="pcsRemito(' + p.id + ')" title="Imprimir remito">🖨</button><button class="pcs-b" style="background:#fff;color:#C62828;border:1px solid #ef9a9a" onclick="pcsCancelar(' + p.id + ')">Cancelar</button></div></div>';
+        '<button class="pcs-b" style="width:100%;margin-top:10px;background:#1565c0;font-size:15px" onclick="pcsCobrar(' + p.id + ')">🧾 Cobrar / facturar y entregar</button>' +
+        '<div style="display:flex;gap:8px;margin-top:8px"><button class="pcs-b" style="flex:1;background:#fff;color:#555;border:1px solid #ccc" onclick="pcsEntregar(' + p.id + ')">📦 Entregar sin cobrar</button><button class="pcs-b" style="background:#fff;color:#555;border:1px solid #ccc" onclick="pcsRemito(' + p.id + ')" title="Imprimir remito">🖨</button><button class="pcs-b" style="background:#fff;color:#C62828;border:1px solid #ef9a9a" onclick="pcsCancelar(' + p.id + ')">Cancelar</button></div></div>';
     }).join('');
   }
 
@@ -3015,12 +3017,21 @@ function renderTareas(){
   };
 
   // ── Entregar: confirma la recepción pendiente y descuenta del stock del Salón ──
+  // Cobrar / facturar un pedido: abre la Caja (pestaña 💳) con el pedido ya cargado. Al cobrar, la Caja factura,
+  // descuenta el stock una sola vez y lo deja entregado.
+  window.pcsCobrar = function (id) {
+    var f = document.getElementById('caja-frame');
+    if (typeof switchTab === 'function') switchTab('caja');
+    var ok = false;
+    try { if (f && f.contentWindow && typeof f.contentWindow.cajaCargarPedido === 'function') { f.contentWindow.cajaCargarPedido(id); ok = true; } } catch (e) {}
+    if (!ok && f) f.src = 'caja.html?pedido=' + id + '&v=' + Date.now();
+  };
   window.pcsEntregar = function (id) {
     var p = pedidos.find(function (x) { return x.id === id; }); if (!p) return;
     var its = (p.pedidos_clientes_items || []).filter(function (i) { return i.estado !== 'cancelado'; });
     var faltan = its.filter(function (i) { return i.estado !== 'despachado'; });
     if (faltan.length && !confirm('Todavía no se despachó: ' + faltan.map(function (i) { return i.producto; }).join(', ') + '.\n¿Lo entregás igual? (se descuenta del stock del salón)')) return;
-    if (!faltan.length && !confirm('¿Entregar el pedido #' + p.numero + ' a ' + p.cliente + '? Saldo a cobrar: ' + plata((+p.total || 0) - (+p.sena || 0)) + '\n\n⚠️ Si lo vas a COBRAR o FACTURAR, no lo entregues desde acá: hacelo en la Caja → Pedidos (ahí se cobra, se descuenta el stock y queda entregado).\n\nAceptar = marcarlo entregado sin cobrar')) return;
+    if (!faltan.length && !confirm('¿Entregar el pedido #' + p.numero + ' a ' + p.cliente + '? Saldo a cobrar: ' + plata((+p.total || 0) - (+p.sena || 0)) + '\n\n⚠️ Si lo vas a COBRAR o FACTURAR, cancelá y tocá «🧾 Cobrar / facturar y entregar».\n\nAceptar = marcarlo entregado SIN cobrar ni facturar (descuenta el stock)')) return;
     var conf = Promise.resolve();
     if (typeof loadDespachosPendientes === 'function') conf = loadDespachosPendientes().then(function () {
       var pend = (window.despachosPend || (typeof despachosPend !== 'undefined' ? despachosPend : [])).filter(function (r) { return String(r.pedido_id) === String(p.id); });
