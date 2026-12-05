@@ -201,7 +201,7 @@
   var FILTRO = 'todas', DATA = [], DATA_TODO = [];
   async function panel() {
     var filtros = MODO === 'cocina' ? '' : '<div class="fermSeg" style="margin-bottom:8px"><button type="button" data-f="todas">Todas</button>' + '<button type="button" data-f="camara">❄️ Cámara</button>' + '<button type="button" data-f="fermentadora">🌡️ Ferment.</button><button type="button" data-f="panaderia">🥖 Panadería</button></div>';
-    var o = modal('<h3>' + TITULO + '</h3>' + (MODO === 'panaderia' ? '<p class="muted" style="margin:0 0 8px;font-size:12px">Si la horneás vos, tocá 🏪 Hornear y mandar al Salón. Lo de la cámara está en el filtro ❄️ Cámara. Lo que mandás a cocinar lo ve Madrugada; lo que va al freezer queda como stock.</p>' : '') + filtros +
+    var o = modal('<h3>' + TITULO + '</h3>' + (MODO === 'panaderia' ? '<p class="muted" style="margin:0 0 8px;font-size:12px">Si la horneás vos, tocá 🏪 Hornear: queda para el local y Madrugada lo manda al Salón. Lo de la cámara está en el filtro ❄️ Cámara. Lo que mandás a cocinar lo ve Madrugada; lo que va al freezer queda como stock.</p>' : '') + filtros +
       '<input id="fBus" placeholder="Buscar por código o masa…" style="margin-bottom:4px"><div id="fLis"><p class="muted">Cargando…</p></div><button type="button" class="fermSec" id="fCer">Cerrar</button>');
     document.getElementById('fCer').onclick = cerrar;
     function pintar() {
@@ -339,8 +339,8 @@
     document.getElementById('slBody').innerHTML = '<label>¿Cómo se vende en el local?</label><select id="slProd"><option value="">Elegí…</option>' +
       P.map(function (p) { return '<option value="' + esc(p.codigo) + '"' + (String(p.codigo) === sel ? ' selected' : '') + '>' + esc(p.nombre) + (p.por_kg ? ' (kg)' : '') + '</option>'; }).join('') + '</select>' +
       '<label id="slQL">¿Cuántos salieron?</label><input id="slQ" type="text" inputmode="decimal" value="' + (q0 > 0 ? String(q0).replace('.', ',') : '') + '" placeholder="ej: 10">' +
-      '<p class="muted" style="font-size:12px">Va a Recepción del Salón: la vendedora lo confirma y suma al stock. La masa sale de la lista de fermentación. La materia prima ya se descontó cuando se puso a fermentar.</p>' +
-      '<button type="button" class="fermOk" id="slOk" style="background:#2E7D32!important">🏪 Mandar al Salón</button><button type="button" class="fermSec" id="slNo">Volver</button>';
+      '<p class="muted" style="font-size:12px">' + (MODO === 'madrugada' ? 'Va a Recepción del Salón: la vendedora lo confirma y suma al stock.' : 'Queda en «Para el local»: Madrugada lo revisa y lo manda al Salón.') + ' La masa sale de la lista de fermentación. La materia prima ya se descontó cuando se puso a fermentar.</p>' +
+      '<button type="button" class="fermOk" id="slOk" style="background:#2E7D32!important">' + (MODO === 'madrugada' ? '🏪 Mandar al Salón' : '🏪 Para el local') + '</button><button type="button" class="fermSec" id="slNo">Volver</button>';
     function porKg() { var p = P.find(function (y) { return String(y.codigo) === document.getElementById('slProd').value; }); return !!(p && p.por_kg); }
     function etiqueta() { document.getElementById('slQL').textContent = porKg() ? '¿Cuántos kilos salieron?' : '¿Cuántas unidades salieron?'; }
     document.getElementById('slProd').onchange = etiqueta; etiqueta();
@@ -361,8 +361,8 @@
         catch (e2) { alert('Se mandó al Salón, pero la masa no salió de la lista: ' + e2.message + '. Sacala con 🗑 o avisale a Poly.'); }
         if (window.addToLog) try { addToLog('🏪 Horneada y al Salón: ' + r.codigo + ' · ' + String(q).replace('.', ',') + (kg ? ' kg' : ' u') + ' de ' + p.nombre, 'receta'); } catch (e3) {}
         await refrescar(); panel();
-        alert('✅ Mandado al Salón: ' + String(q).replace('.', ',') + (kg ? ' kg' : ' u') + ' de ' + p.nombre + '. La vendedora lo confirma en Recepción.');
-      } catch (e) { b.disabled = false; b.textContent = '🏪 Mandar al Salón'; alert(e.message); }
+        alert((MODO === 'madrugada' ? '✅ Mandado al Salón: ' : '✅ Quedó para el local: ') + String(q).replace('.', ',') + (kg ? ' kg' : ' u') + ' de ' + p.nombre + (MODO === 'madrugada' ? '. La vendedora lo confirma en Recepción.' : '. Madrugada lo manda al local.'));
+      } catch (e) { b.disabled = false; b.textContent = (MODO === 'madrugada' ? '🏪 Mandar al Salón' : '🏪 Para el local'); alert(e.message); }
     };
   }
 

@@ -834,7 +834,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
       <input type="text" id="rec-rendimiento" placeholder="Ej: 17 budines, 8 kg, 20 alfajores" />
       <label>Destino sugerido</label>
       <select id="rec-deposito" style="width:100%;padding:10px;border:1px solid #f0c4d4;border-radius:8px;font-size:14px;font-family:system-ui,sans-serif;">
-        <option value="local">🏪 Local directo</option>
+        <option value="local">🏪 Para el local (Madrugada)</option>
         <option value="heladera">❄️ Heladera</option>
         <option value="freezer">🧊 Freezer</option>
         <option value="estante">📦 Estante</option>
@@ -1620,7 +1620,7 @@ function confirmDeposito() {
   // Descontar la materia prima de esta tanda del depósito
   registrarProduccion('pasteleria', currentRecipe.name, 1, (local + heladera + freezer + estante) || null, null, porCantidad);
 
-  // Lo que va a "🏪 Local directo" se despacha al Salón como pendiente de confirmar
+  // Lo que va a "🏪 Para el local (Madrugada)" se despacha al Salón como pendiente de confirmar
   if (local > 0) {
     const prodIdSalon = 'pasteleria_' + currentRecipe.name.toLowerCase().replace(/\s+/g, '_');
     sumarProductoAlSalon(currentRecipe.name, prodIdSalon, local, 'pasteleria').catch(()=>{});
@@ -1698,7 +1698,7 @@ function renderStock(filterQ) {
     { key: 'heladera', label: '❄️ Heladera' },
     { key: 'freezer',  label: '🧊 Freezer' },
     { key: 'estante',  label: '📦 Estante' },
-    { key: 'local',    label: '🏪 Local directo' },
+    { key: 'local',    label: '🏪 Para el local (Madrugada)' },
     { key: 'pedido',   label: '📋 Solo por pedido' },
   ];
 
@@ -1722,7 +1722,7 @@ function renderStock(filterQ) {
             const val = s[dep] || 0;
             return `
             <div class="stock-dep-cell">
-              <div class="dep-label">${dep === 'local' ? '🚚 En camino al Salón' : depIcon(dep) + ' ' + depLabel(dep)}</div>
+              <div class="dep-label">${dep === 'local' ? '🚚 Para el local (espera Madrugada)' : depIcon(dep) + ' ' + depLabel(dep)}</div>
               <div class="dep-val ${val > 0 ? 'has-stock' : ''}">${val}</div>
               <div class="stock-dep-btns">
                 <button class="stock-dep-btn minus" onclick="adjustStock('${r.name}','${dep}',-1)">−</button>

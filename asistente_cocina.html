@@ -930,7 +930,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
       <input type="text" id="rec-rendimiento" placeholder="Ej: 17 budines, 8 kg, 20 alfajores" />
       <label>Destino sugerido</label>
       <select id="rec-deposito" style="width:100%;padding:10px;border:1px solid #FFCCBC;border-radius:8px;font-size:14px;font-family:system-ui,sans-serif;">
-        <option value="local">🏪 Local directo</option>
+        <option value="local">🏪 Para el local (Madrugada)</option>
         <option value="heladera">❄️ Heladera</option>
         <option value="freezer">🧊 Freezer</option>
         <option value="estante">📦 Estante</option>
@@ -2214,7 +2214,7 @@ function confirmDeposito() {
   // Descontar la materia prima de esta tanda del depósito
   registrarProduccion('cocina', currentRecipe.name, 1, (local + heladera + freezer + estante) || null, null, porCantidad);
 
-  // Lo que va a "🏪 Local directo" se despacha al Salón como pendiente de confirmar
+  // Lo que va a "🏪 Para el local (Madrugada)" se despacha al Salón como pendiente de confirmar
   if (local > 0) {
     const prodIdSalon = 'cocina_' + currentRecipe.name.toLowerCase().replace(/\s+/g, '_');
     sumarProductoAlSalon(currentRecipe.name, prodIdSalon, local, 'cocina').catch(()=>{});
@@ -2271,7 +2271,7 @@ function renderStock(filterQ) {
     { key: 'heladera', label: '❄️ Heladera' },
     { key: 'freezer',  label: '🧊 Freezer' },
     { key: 'estante',  label: '📦 Estante' },
-    { key: 'local',    label: '🏪 Local directo' },
+    { key: 'local',    label: '🏪 Para el local (Madrugada)' },
     { key: 'pedido',   label: '📋 Solo por pedido' },
   ];
 
@@ -2776,7 +2776,7 @@ function renderConectorPanaderia() {
           <div class="leudado-nombre">${l.producto_nombre || l.producto_id}</div>
           <div class="leudado-sugerido">${l.cantidad} u · ${l.origen}${hora ? ' · desde ' + hora : ''}</div>
           <div class="leudado-qty-row">
-            <button class="leudado-notif-btn" onclick="hornearYDespachar('${l.id}')">🔥 Hornear y despachar al Salón</button>
+            <button class="leudado-notif-btn" onclick="hornearYDespachar('${l.id}')">🔥 Horneado → para el local</button>
           </div>
         </div>
       </div>`;
@@ -2835,7 +2835,7 @@ async function hornearYDespachar(leudadoId) {
     if (l.pedido_item_id) await sbFetch('POST', 'rpc/pedido_item_avanzar', { p_item: l.pedido_item_id, p_estado: 'despachado' });
     else await sumarProductoAlSalon(l.producto_nombre || l.producto_id, l.producto_id, l.cantidad, 'cocina');
   } catch(e) { console.warn('despacho salon:', e); }
-  if (typeof addToLog === 'function') addToLog('🔥 Horneado y despachado al Salón: ' + l.cantidad + ' ' + (l.producto_nombre || l.producto_id), 'leudado');
+  if (typeof addToLog === 'function') addToLog('🔥 Horneado, queda para el local (Madrugada lo manda): ' + l.cantidad + ' ' + (l.producto_nombre || l.producto_id), 'leudado');
   loadConectorPanaderia();
 }
 

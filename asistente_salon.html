@@ -1099,8 +1099,46 @@ function ponerKgSalon(id) {
   const v = prompt('¿Cuántos kilos hay de ' + getItemName(id) + '?\nEj: 1,250 (un kilo doscientos cincuenta) · 750 g · 1 kg 250', String(Math.round((stockState[id] || 0) * 1000) / 1000).replace('.', ','));
   if (v === null) return;
   const n = leerKgSalon(v); if (!(n >= 0)) { alert('No entendí el peso. Escribilo así: 1,250'); return; }
-  const antes = stockState[id] || 0; stockState[id] = n; saveStock(); renderStock();
-  addToLog('⚖️ Peso corregido a mano: ' + getItemName(id) + ' ' + fmtKgSalon(antes) + ' → ' + fmtKgSalon(n));
+  const antes = stockState[id] || 0;
+  conteoSalon(id, { cantidad: n }).then(ok => { if (ok) addToLog('⚖️ Peso contado: ' + getItemName(id) + ' ' + fmtKgSalon(antes) + ' → ' + fmtKgSalon(stockState[id])); });
+}
+// Lo que cuenta Micaela ES el stock del local: se guarda en la base al instante (con registro del ajuste)
+// y el control del turno toma el mismo cambio. Ya no se pisa el stock con un número viejo del celular.
+let _conteoCola = Promise.resolve();
+function conteoSalon(id, op) {
+  const it = [].concat(PRODUCTOS_LOCAL, PRODUCTOS_EXTRA, INSUMOS_LOCAL, itemsVentaStock()).find(x => x.id === id) || {};
+  const unidad = esKgSalon(id) ? 'kg' : (it.unidad || 'u');
+  const antes = stockState[id] || 0;
+  // se muestra al toque y se manda en orden (si toca + varias veces seguidas)
+  stockState[id] = op.cantidad != null ? op.cantidad : Math.max(0, Math.round((antes + op.delta) * 1000) / 1000);
+  renderStock();
+  const p = _conteoCola.then(async () => {
+    try {
+      const v = await window.polyRPC('salon_stock_conteo', { p_id: id, p_nombre: getItemName(id), p_unidad: unidad,
+        p_cantidad: op.cantidad != null ? op.cantidad : null, p_delta: op.cantidad != null ? null : op.delta });
+      const n = +v || 0; stockState[id] = n; if (stockSync) stockSync[id] = n;
+      try { localStorage.setItem(STOCK_KEY, JSON.stringify(stockState)); } catch (e) {}
+      renderStock();
+      if (typeof controlState !== 'undefined' && controlState && controlState.estado !== 'cerrado' && typeof loadControl === 'function') { clearTimeout(window._ctrlRecarga); window._ctrlRecarga = setTimeout(() => { try { loadControl(); } catch (e) {} }, 2500); }
+      return true;
+    } catch (e) {
+      alert('⚠️ No se guardó el conteo de ' + getItemName(id) + ': ' + (e.message || e) + '. Revisá la conexión y probá de nuevo.');
+      try { await syncStockServidor(false); } catch (e2) {}
+      return false;
+    }
+  });
+  _conteoCola = p.catch(() => {});
+  return p;
+}
+function contarSalon(id) {
+  if (!puedeEditarStock()) { sinPermisoStock(); return; }
+  if (esKgSalon(id)) { ponerKgSalon(id); return; }
+  const v = prompt('¿Cuántos hay de ' + getItemName(id) + '? (contalos en el local)', String(stockState[id] || 0));
+  if (v === null) return;
+  const n = parseFloat(String(v).replace(',', '.'));
+  if (!(n >= 0)) { alert('Poné un número (0 o más).'); return; }
+  const antes = stockState[id] || 0;
+  conteoSalon(id, { cantidad: Math.round(n * 1000) / 1000 }).then(ok => { if (ok) addToLog('🔢 Conteo: ' + getItemName(id) + ' ' + antes + ' → ' + stockState[id]); });
 }
 function stockIdDe(id, nombre) { const c = codigoVentaDe(id, nombre); return c ? 'pv:' + c : id; }
 function itemsVentaStock() {
@@ -1147,6 +1185,7 @@ function renderStock(filterQ) {
             <button class="adj-btn minus" onclick="adjustStock('${item.id}',-(${item.paso||1}))">−</button>
             <span style="font-size:15px;font-weight:700;color:var(--primary-dark);min-width:36px;text-align:center;">${esKgSalon(item.id) ? fmtKgSalon(v) : v}</span>
             <button class="adj-btn plus" onclick="adjustStock('${item.id}',(${item.paso||1}))">+</button>
+            ${!esKgSalon(item.id) ? `<button onclick="contarSalon('${item.id}')" style="margin-left:6px;background:#EDE7F6;color:#4A148C;border:none;border-radius:6px;padding:6px 10px;font-size:13px;font-weight:700;cursor:pointer;">🔢 Contar</button>` : ''}
             ${esKgSalon(item.id) ? `<button onclick="ponerKgSalon('${item.id}')" style="margin-left:6px;background:#EDE7F6;color:#4A148C;border:none;border-radius:6px;padding:6px 10px;font-size:13px;font-weight:700;cursor:pointer;">⚖️ Poner kilos</button>` : ''}
           </div>
           <div class="stock-min">Mínimo recomendado: ${item.minLocal} ${item.unidad}</div>
@@ -1174,9 +1213,7 @@ document.addEventListener('poly-usuario', function(){
 function sinPermisoStock(){ alert('Solo Micaela puede corregir el stock a mano. Si algo no coincide, avisale a ella o a Poly. Vos podés cargar egresos.'); }
 function adjustStock(id, delta) {
   if (!puedeEditarStock()) { sinPermisoStock(); return; }
-  stockState[id] = Math.max(0, Math.round(((stockState[id] || 0) + delta) * 1000) / 1000);
-  saveStock();
-  renderStock();
+  conteoSalon(id, { delta: delta });
   addToLog((delta > 0 ? '➕' : '➖') + ' Ajuste manual: ' + getItemName(id) + ' → ' + (esKgSalon(id) ? fmtKgSalon(stockState[id]) : stockState[id]));
 }
 

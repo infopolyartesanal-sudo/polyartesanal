@@ -1588,14 +1588,64 @@ function completeRecipeStock() {
   if (prodId) {
     addTanda(prodId);
   } else {
-    // Receta sin stock propio en Panadería: igual descuenta la materia prima (si está vinculada en Gestión)
-    registrarProduccion('panaderia', currentRecipe.name, 1);
-    saveFreezerPan();
+    // Receta sin stock propio en Panadería: antes solo descontaba materia prima y lo producido se perdía.
+    // Ahora se pregunta cuánto salió y a dónde va, para que siempre quede en algún lado.
+    abrirSalidaReceta(currentRecipe.name, currentRecipe.rendimiento || '');
   }
 
   // Visual feedback
   btn.style.transform = 'scale(1.08)';
   setTimeout(() => btn.style.transform = '', 200);
+}
+
+let _ultSalida = null;
+function abrirSalidaReceta(nombre, rinde) {
+  let dest = 'salon';
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center;font-family:system-ui,sans-serif';
+  const btn = (on) => 'flex:1;padding:12px 4px;border-radius:10px;border:2px solid ' + (on ? '#534AB7' : '#ddd') + ';background:' + (on ? '#534AB7' : '#fff') + ';color:' + (on ? '#fff' : '#333') + ';font-weight:700;font-size:13px;cursor:pointer';
+  const pintar = () => {
+    const v = ov.querySelector('#salCant') ? ov.querySelector('#salCant').value : String(parseFloat(rinde) || '').replace('.', ',');
+    const kg = ov.querySelector('#salKg') ? ov.querySelector('#salKg').checked : false;
+    ov.innerHTML = '<div style="background:#fff;color:#1a1a1a;width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:18px 16px 22px">'
+      + '<div style="font-size:18px;font-weight:800;margin-bottom:10px">🏭 ' + nombre + '</div>'
+      + '<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">¿Cuánto salió?</div>'
+      + '<input id="salCant" inputmode="decimal" autocomplete="off" value="' + v + '" placeholder="ej: 12" style="width:100%;box-sizing:border-box;padding:14px;font-size:22px;font-weight:700;text-align:center;border:2px solid #534AB7;border-radius:12px;margin-bottom:6px">'
+      + '<label style="font-size:13px;display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="checkbox" id="salKg"' + (kg ? ' checked' : '') + '> Son kilos (no unidades)</label>'
+      + '<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">¿A dónde va?</div><div style="display:flex;gap:6px;margin-bottom:16px">'
+      + '<button data-d="salon" style="' + btn(dest === 'salon') + '">🏪 Para el local</button><button data-d="camara" style="' + btn(dest === 'camara') + '">❄️ Cámara</button><button data-d="freezer" style="' + btn(dest === 'freezer') + '">🧊 Freezer</button></div>'
+      + (dest === 'salon' ? '<div style="font-size:12px;color:#2E7D32;background:#E8F5E9;border-radius:8px;padding:8px 10px;margin:-8px 0 14px">Madrugada lo revisa y lo manda al Salón.</div>' : '')
+      + '<div style="display:flex;gap:8px"><button data-a="no" style="flex:1;padding:14px;border-radius:12px;border:1px solid #ddd;background:#fff;font-weight:700;font-size:15px;cursor:pointer">Cancelar</button>'
+      + '<button data-a="si" style="flex:2;padding:14px;border-radius:12px;border:0;background:#16a34a;color:#fff;font-weight:800;font-size:16px;cursor:pointer">✅ Registrar</button></div></div>';
+    ov.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { dest = b.dataset.d; pintar(); });
+    ov.querySelector('[data-a=no]').onclick = () => ov.remove();
+    ov.querySelector('[data-a=si]').onclick = ok;
+  };
+  const ok = async () => {
+    const q = numDec(ov.querySelector('#salCant').value), kg = ov.querySelector('#salKg').checked;
+    if (!(q > 0)) { alert('Poné cuánto salió (un número mayor a 0).'); return; }
+    const firma = nombre + '|' + q + '|' + dest;
+    if (_ultSalida && _ultSalida.f === firma && Date.now() - _ultSalida.t < 120000
+        && !confirm('Recién cargaste lo mismo. ¿Es OTRA tanda nueva? (Cancelar si se tocó dos veces)')) return;
+    _ultSalida = { f: firma, t: Date.now() };
+    ov.remove();
+    const pid = 'rec_' + nombre.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    try {
+      if (dest === 'salon') {
+        const r = await sbUpsert('salon_recepciones', [{ producto_id: pid, producto_nombre: nombre, cantidad: q, unidad: kg ? 'kg' : 'u', sector_origen: 'panaderia', destino: 'salon', estado: 'despachado' }]);
+        if (!r) throw new Error('la base no lo aceptó');
+      } else if (dest === 'camara') {
+        await rpcStock('stock_camara_ajustar', { p_id: pid, p_nombre: nombre, p_delta: q, p_motivo: 'panaderia', p_usuario: usrStock() });
+      } else {
+        await rpcStock('stock_freezer_pan_ajustar', { p_id: pid, p_nombre: nombre, p_delta_total: q, p_delta_sub: {}, p_motivo: 'panaderia', p_usuario: usrStock() });
+      }
+    } catch (e) { alert('⚠️ No se pudo guardar a dónde fue: ' + (e.message || e) + '. Probá de nuevo o avisale a Poly.'); return; }
+    registrarProduccion('panaderia', nombre, 1, q, null, false);
+    addToLog('🏭 ' + nombre + ' → ' + String(q).replace('.', ',') + (kg ? ' kg' : ' u') + ' a ' + (dest === 'salon' ? 'Para el local' : dest === 'camara' ? 'cámara' : 'freezer'), 'receta');
+    try { syncStockDesdeBase(); } catch (e) {}
+  };
+  document.body.appendChild(ov); pintar();
+  setTimeout(() => { const i = ov.querySelector('#salCant'); if (i) { i.focus(); i.select(); } }, 50);
 }
 
 function addTimerFromRecipe() {
@@ -2172,9 +2222,9 @@ function abrirTanda(id) {
       + '<input id="tandaCant" inputmode="decimal" autocomplete="off" value="' + (tocado ? (ov._v || '') : String(sug).replace('.', ',')) + '" placeholder="ej: ' + (un === 'kg' ? '7,5' : '120') + '" style="width:100%;box-sizing:border-box;padding:14px;font-size:22px;font-weight:700;text-align:center;border:2px solid #534AB7;border-radius:12px;margin-bottom:4px">'
       + '<div style="font-size:11px;color:#888;margin-bottom:12px">' + (q ? (rinde ? 'Una tanda entera rinde ' + String(rinde).replace('.', ',') + ' ' + un + '.' : '') : (rinde ? 'Viene puesto lo que rinde normalmente: cambialo si salió más o menos.' : '')) + '</div>'
       + '<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">¿A dónde va?</div><div style="display:flex;gap:8px;margin-bottom:16px">'
-      + '<button data-d="freezer" style="' + btn(dest === 'freezer') + '">🧊 Freezer</button><button data-d="camara" style="' + btn(dest === 'camara') + '">❄️ Cámara</button><button data-d="salon" style="' + btn(dest === 'salon') + '">🏪 Al Salón</button><button data-d="fermentar" style="' + btn(dest === 'fermentar') + '">🫧 Fermentar</button></div>'
+      + '<button data-d="freezer" style="' + btn(dest === 'freezer') + '">🧊 Freezer</button><button data-d="camara" style="' + btn(dest === 'camara') + '">❄️ Cámara</button><button data-d="salon" style="' + btn(dest === 'salon') + '">🏪 Para el local</button><button data-d="fermentar" style="' + btn(dest === 'fermentar') + '">🫧 Fermentar</button></div>'
       + (dest === 'fermentar' ? '<div style="font-size:12px;color:#3c3489;background:#EEEDFE;border-radius:8px;padding:8px 10px;margin:-8px 0 14px">Se descuenta la materia prima y la masa queda fermentando con su código (cámara, fermentadora o panadería). Suma al stock cuando se hornea.</div>' : '')
-      + (dest === 'salon' ? '<div style="font-size:12px;color:#2E7D32;background:#E8F5E9;border-radius:8px;padding:8px 10px;margin:-8px 0 14px">Se manda a Recepción del Salón: el vendedor la confirma y suma a su stock.</div>' : '')
+      + (dest === 'salon' ? '<div style="font-size:12px;color:#2E7D32;background:#E8F5E9;border-radius:8px;padding:8px 10px;margin:-8px 0 14px">Queda en <b>Para el local</b>: Madrugada lo revisa y lo manda al Salón.</div>' : '')
       + '<div style="display:flex;gap:8px"><button data-a="no" style="flex:1;padding:14px;border-radius:12px;border:1px solid #ddd;background:#fff;font-weight:700;font-size:15px;cursor:pointer">Cancelar</button>'
       + '<button data-a="si" style="flex:2;padding:14px;border-radius:12px;border:0;background:#16a34a;color:#fff;font-weight:800;font-size:16px;cursor:pointer">✅ Registrar</button></div></div>';
     const inp = ov.querySelector('#tandaCant');
@@ -2192,14 +2242,14 @@ function abrirTanda(id) {
     if (t === 'q') {
       if (rinde && uds > rinde && !confirm('Pusiste ' + String(uds).replace('.', ',') + ' ' + un + ', más de una tanda entera (' + String(rinde).replace('.', ',') + '). ¿Seguro que es "un poco"?')) return;
       ov.remove();
-      if (dest !== 'salon' && getProdDestino(id) !== dest) setProdDestino(id, dest);
+      if (dest !== 'fermentar' && getProdDestino(id) !== dest) setProdDestino(id, dest);
       await registrarTanda(id, rinde ? Math.round(uds / rinde * 1000) / 1000 : 0, Math.round(uds * 1000) / 1000, dest, true);
       return;
     }
     if (rinde && uds > rinde * t * 3 && !confirm('¿Seguro que salieron ' + String(uds).replace('.', ',') + ' ' + un + '? Normalmente rinde ' + String(rinde * t).replace('.', ',') + '.')) return;
     ov.remove();
     if (getTamanoTanda(id) !== t) { getProdItem(id).tamano = t; }
-    if (dest !== 'salon' && getProdDestino(id) !== dest) setProdDestino(id, dest);
+    if (dest !== 'fermentar' && getProdDestino(id) !== dest) setProdDestino(id, dest);
     await registrarTanda(id, t, Math.round(uds * 1000) / 1000, dest);
   };
   document.body.appendChild(ov); pintar();
@@ -2212,22 +2262,29 @@ function moverUnidades(id, uds, dest) {
   const fp = getFreezerProduct((PROD_TO_FREEZER[id] && PROD_TO_FREEZER[id].id) || id);
   fp.total = Math.max(0, Math.round(((fp.total || 0) + uds) * 10) / 10); saveFreezerPan(); renderFreezer();
 }
+let _ultTanda = null;
 async function registrarTanda(id, t, uds, dest, suelta) {
   const item = getProdItem(id); const cat = PROD_CATALOG.find(c => c.id === id);
+  // Evita cargar dos veces lo mismo por tocar de más
+  const firma = id + '|' + uds + '|' + dest;
+  if (_ultTanda && _ultTanda.f === firma && Date.now() - _ultTanda.t < 120000
+      && !confirm('Recién cargaste ' + String(uds).replace('.', ',') + ' ' + (cat.unidad || 'u') + ' de ' + cat.nombre + '.\n¿Es OTRA tanda nueva? (Cancelar si se tocó dos veces)')) return;
+  _ultTanda = { f: firma, t: Date.now() };
   item.tandasHechas = Math.round((item.tandasHechas + t) * 1000) / 1000;
   item.hist = (item.hist || []).concat([t]).slice(-30);
   item.histQ = (item.histQ || []).concat([!!suelta]).slice(-30);
   item.histU = (item.histU || []).concat([uds]).slice(-30);
   item.histD = (item.histD || []).concat([dest]).slice(-30);
   if (dest === 'salon') {
+    // No va directo al Salón: queda en "Para el local" y Madrugada lo manda
     try {
       await sbUpsert('salon_recepciones', [{ producto_id: 'pan_' + id, producto_nombre: cat.nombre, cantidad: uds, unidad: (cat.unidad === 'kg' ? 'kg' : 'u'), sector_origen: 'panaderia', destino: 'salon', estado: 'despachado' }]);
-    } catch (e) { alert('⚠️ No se pudo mandar al Salón: ' + (e.message || e) + '. La tanda quedó registrada; avisale al Salón.'); }
+    } catch (e) { alert('⚠️ No se pudo pasar a "Para el local": ' + (e.message || e) + '. La tanda quedó registrada; avisale a Madrugada.'); }
   } else if (dest === 'fermentar') {
     setTimeout(() => { if (window.Ferm) Ferm.ingresar(cat.nombre, '', { contenido: String(uds).replace('.', ',') + ' ' + (cat.unidad || 'u') }); }, 300);
   } else { moverUnidades(id, uds, dest); }
   saveProdState(); renderProduccion();
-  addToLog('🏭 ' + (suelta ? 'Un poco' : t === 0.5 ? 'Media tanda' : 'Tanda') + ': ' + cat.nombre + ' → ' + String(uds).replace('.', ',') + ' ' + (cat.unidad || 'u') + ' a ' + (dest === 'salon' ? 'Salón' : dest === 'camara' ? 'cámara' : dest === 'fermentar' ? 'fermentación' : 'freezer') + ' (' + fmtTandas(item.tandasHechas) + (cat.tandas ? '/' + cat.tandas : '') + ')', 'receta');
+  addToLog('🏭 ' + (suelta ? 'Un poco' : t === 0.5 ? 'Media tanda' : 'Tanda') + ': ' + cat.nombre + ' → ' + String(uds).replace('.', ',') + ' ' + (cat.unidad || 'u') + ' a ' + (dest === 'salon' ? 'Para el local' : dest === 'camara' ? 'cámara' : dest === 'fermentar' ? 'fermentación' : 'freezer') + ' (' + fmtTandas(item.tandasHechas) + (cat.tandas ? '/' + cat.tandas : '') + ')', 'receta');
   // descuenta los ingredientes de la tanda (o media tanda) del depósito
   registrarProduccion('panaderia', cat.nombre, t, uds, cat.rendimiento || null, !!suelta);
 }
@@ -2239,7 +2296,7 @@ function removeTanda(id) {
   const uds = (item.histU && item.histU.length) ? item.histU[item.histU.length - 1] : null;
   const dest = (item.histD && item.histD.length) ? item.histD[item.histD.length - 1] : null;
   const suelta = !!(item.histQ && item.histQ.length === (item.hist || []).length && item.histQ[item.histQ.length - 1]);
-  if (!confirm('¿Deshacer la última ' + (suelta ? 'carga de "un poco"' : t === 0.5 ? 'media tanda' : 'tanda') + (uds ? ' (' + String(uds).replace('.', ',') + ')' : '') + '? Vuelven los ingredientes al depósito.' + (dest === 'salon' ? '\n\nOjo: esa tanda se mandó al Salón. Avisale al vendedor que no la confirme en Recepción.' : ''))) return;
+  if (!confirm('¿Deshacer la última ' + (suelta ? 'carga de "un poco"' : t === 0.5 ? 'media tanda' : 'tanda') + (uds ? ' (' + String(uds).replace('.', ',') + ')' : '') + '? Vuelven los ingredientes al depósito.' + (dest === 'salon' ? '\n\nOjo: esa tanda quedó en "Para el local". Avisale a Madrugada que no la mande (la saca con ✕).' : ''))) return;
   if (item.histQ && item.histQ.length === (item.hist || []).length) item.histQ.pop();
   if (item.hist && item.hist.length) item.hist.pop(); if (item.histU && item.histU.length) item.histU.pop(); if (item.histD && item.histD.length) item.histD.pop();
   if (t > item.tandasHechas) t = item.tandasHechas;
@@ -2881,11 +2938,11 @@ function loadProdDestino() {
 const DESTINO_DEFAULT_CAMARA = ['pan_blanco','pan_boniato','pan_integral_sinsal','emp_clasicas','emp_integral'];
 function getProdDestino(id) {
   if (typeof esSoloCamara === 'function' && esSoloCamara(id)) return 'camara';   // las tapas van siempre a la cámara
-  if (prodDestino[id]) return prodDestino[id] === 'camara' ? 'camara' : 'freezer';
+  if (prodDestino[id]) return prodDestino[id] === 'camara' ? 'camara' : prodDestino[id] === 'salon' ? 'salon' : 'freezer';
   return DESTINO_DEFAULT_CAMARA.includes(id) ? 'camara' : 'freezer';
 }
 function setProdDestino(id, dest) {
-  prodDestino[id] = (dest === 'camara') ? 'camara' : 'freezer';
+  prodDestino[id] = (dest === 'camara' || dest === 'salon') ? dest : 'freezer';
   localStorage.setItem(DESTINO_KEY, JSON.stringify(prodDestino));
   sbUpsert('produccion_destino', [{ sector: 'panaderia', producto_id: id, destino: prodDestino[id], updated_at: new Date().toISOString() }]).catch(() => {});
   renderProduccion();

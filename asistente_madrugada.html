@@ -769,6 +769,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
 
   <div id="tabs">
     <button class="tab active" onclick="switchTab('hornear')" id="tab-hornear"><i class="ti ti-flame"></i>A hornear</button>
+    <button class="tab" onclick="switchTab('local')" id="tab-local"><i class="ti ti-building-store"></i>Para el local <span id="local-badge" style="display:none;background:#C62828;color:#fff;border-radius:10px;padding:0 7px;font-size:12px;margin-left:3px"></span></button>
     <button class="tab" onclick="switchTab('produccion')" id="tab-produccion"><i class="ti ti-bread"></i>Producción</button>
     <button class="tab" onclick="switchTab('churrero')" id="tab-churrero"><i class="ti ti-receipt"></i>Churrero</button>
     <button class="tab" onclick="switchTab('despachados')" id="tab-despachados"><i class="ti ti-send"></i>Despachados</button>
@@ -783,6 +784,19 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
       <button onclick="loadLeudando()" style="background:#E8F5E9;color:#1B5E20;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;"><i class="ti ti-refresh"></i> Actualizar</button>
     </div>
     <div id="hornear-list" style="flex:1;overflow-y:auto;padding:8px 14px 16px;"></div>
+  </div>
+
+  <!-- PARA EL LOCAL: todo lo que hacen las cocinas pasa por acá; Madrugada lo manda al Salón -->
+  <div class="panel" id="panel-local">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px 4px;">
+      <strong id="local-count" style="font-size:14px;color:#1B5E20;">Cargando…</strong>
+      <button onclick="loadParaLocal()" style="background:#E8F5E9;color:#1B5E20;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;"><i class="ti ti-refresh"></i> Actualizar</button>
+    </div>
+    <div style="flex:1;overflow-y:auto;padding:8px 14px 16px;">
+      <div id="local-list"></div>
+      <div style="font-size:15px;font-weight:800;color:#1B5E20;margin:18px 0 8px;">📋 Lo que produjo cada cocina hoy</div>
+      <div id="regprod-list"></div>
+    </div>
   </div>
 
   <!-- PRODUCCIÓN: cualquier receta, con lo que salió de verdad -->
@@ -931,6 +945,7 @@ function switchTab(name){
   if(name==='hornear') loadLeudando();
   if(name==='despachados') loadDespachados();
   if(name==='produccion') loadRecetasMad();
+  if(name==='local') loadParaLocal();
   if(name==='churrero') loadChurrero();
   if(name==='mermas') loadMermas();
   if(name==='registro') loadRegistro();
@@ -1092,6 +1107,80 @@ async function confirmHornear(){
   closeModal(); setStatus('Listo');
   await loadLeudando();
 }
+
+// ── PARA EL LOCAL ──────────────────────────────────────────
+// Lo que producen Panadería, Pastelería y Cocina NO va directo al Salón: queda acá.
+// Madrugada lo revisa, lo confirma y lo manda al local (todo o una parte).
+let paraLocal = [];
+const ICON_SECT = { panaderia:'🍞 Panadería', pasteleria:'🍰 Pastelería', cocina:'🍳 Cocina' };
+function escMad(t){ return String(t==null?'':t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function fmtCant(q, u){ q = Math.round((+q||0)*1000)/1000; return String(q).replace('.', ',') + (u==='kg' ? ' kg' : ' u'); }
+async function loadParaLocal(){
+  setStatus('Cargando…');
+  const rows = await sbSelect('salon_recepciones', '?estado=eq.para_local&order=created_at.asc');
+  paraLocal = rows || [];
+  const badge = document.getElementById('local-badge');
+  if (badge){ badge.textContent = paraLocal.length; badge.style.display = paraLocal.length ? 'inline' : 'none'; }
+  const el = document.getElementById('local-list'); if (!el) return;
+  const cnt = document.getElementById('local-count');
+  if (cnt) cnt.textContent = paraLocal.length ? paraLocal.length + ' para mandar al local' : 'Nada pendiente';
+  el.innerHTML = !paraLocal.length ? emptyState('No hay nada esperando para el local.', 'Cuando una cocina termina algo para el local, aparece acá.') :
+    paraLocal.map(r => '<div style="background:#fff;border:1px solid #C8E6C9;border-radius:12px;padding:12px;margin-bottom:9px;">'
+      + '<div style="font-weight:700;font-size:15px;">' + escMad(r.producto_nombre || r.producto_id) + '</div>'
+      + '<div style="font-size:12px;color:#666;margin-top:2px;">' + (ICON_SECT[r.sector_origen] || escMad(r.sector_origen)) + ' · ' + fmtCant(r.cantidad, r.unidad) + ' · ' + fmtHora(r.created_at) + '</div>'
+      + '<div style="display:flex;gap:6px;margin-top:10px;">'
+      + '<button onclick="mandarAlLocal(' + r.id + ',false)" style="flex:2;background:#1B5E20;color:#fff;border:none;border-radius:8px;padding:11px;font-size:14px;font-weight:700;cursor:pointer;">🏪 Mandar todo</button>'
+      + '<button onclick="mandarAlLocal(' + r.id + ',true)" style="flex:1;background:#E8F5E9;color:#1B5E20;border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;">Una parte</button>'
+      + '<button onclick="quitarParaLocal(' + r.id + ')" title="No va al local" style="background:#fff;color:#B71C1C;border:1px solid #FFCDD2;border-radius:8px;padding:11px 12px;font-size:13px;cursor:pointer;">✕</button>'
+      + '</div></div>').join('');
+  setStatus('Listo');
+  loadRegistroProd();
+}
+let _mandando = false;
+async function mandarAlLocal(id, parte){
+  if (_mandando) return;
+  const r = paraLocal.find(x => x.id === id); if (!r) return;
+  let q = null;
+  if (parte){
+    const v = prompt('¿Cuánto mandás al local de ' + (r.producto_nombre || '') + '? (hay ' + fmtCant(r.cantidad, r.unidad) + ')');
+    if (v === null) return;
+    q = parseFloat(String(v).replace(',', '.'));
+    if (!(q > 0) || q > +r.cantidad){ toast('Poné un número entre 0 y ' + fmtCant(r.cantidad, r.unidad)); return; }
+  }
+  _mandando = true; setStatus('Mandando…');
+  try {
+    await polyRPC('madrugada_mandar_al_local', { p_id: id, p_cantidad: q });
+    toast('✅ Mandado al Salón: ' + fmtCant(q || r.cantidad, r.unidad) + ' ' + (r.producto_nombre || ''));
+  } catch(e){ alert('⚠️ ' + (e.message || e)); }
+  _mandando = false;
+  await loadParaLocal();
+}
+async function quitarParaLocal(id){
+  const r = paraLocal.find(x => x.id === id); if (!r) return;
+  const m = prompt('No va al local: ' + (r.producto_nombre || '') + ' (' + fmtCant(r.cantidad, r.unidad) + ').\nEscribí 1 si se tiró (merma) o 2 si fue un error de carga.');
+  if (m === null) return;
+  if (m.trim() !== '1' && m.trim() !== '2'){ toast('Escribí 1 (merma) o 2 (error de carga)'); return; }
+  try { await polyRPC('madrugada_quitar_para_local', { p_id: id, p_motivo: m.trim() === '1' ? 'merma' : 'error' }); toast('Listo, se sacó de la lista'); }
+  catch(e){ alert('⚠️ ' + (e.message || e)); }
+  await loadParaLocal();
+}
+async function loadRegistroProd(){
+  const el = document.getElementById('regprod-list'); if (!el) return;
+  let rows = [];
+  try { rows = await polyRPC('registro_produccion', {}) || []; } catch(e){ el.innerHTML = '<div style="color:#B71C1C;font-size:13px;">No se pudo leer el registro: ' + escMad(e.message) + '</div>'; return; }
+  if (!rows.length){ el.innerHTML = '<div style="color:#888;font-size:13px;">Hoy todavía no se cargó producción.</div>'; return; }
+  const porSect = {};
+  rows.forEach(r => { (porSect[r.sector] = porSect[r.sector] || []).push(r); });
+  el.innerHTML = Object.keys(porSect).map(sec => '<div style="background:#fff;border:1px solid #eee;border-radius:12px;padding:10px 12px;margin-bottom:9px;">'
+    + '<div style="font-weight:800;font-size:14px;margin-bottom:6px;">' + (ICON_SECT[sec] || escMad(sec)) + ' (' + porSect[sec].length + ')</div>'
+    + porSect[sec].map(r => '<div style="display:flex;gap:8px;font-size:13px;padding:4px 0;border-top:1px solid #f3f3f3;">'
+      + '<span style="color:#888;min-width:42px;">' + fmtHora(r.fecha) + '</span>'
+      + '<span style="flex:1;"><b>' + escMad(r.producto) + '</b>' + (r.cantidad != null ? ' · ' + fmtCant(r.cantidad, r.unidad) : '') + (r.detalle && r.cantidad == null ? ' · ' + escMad(r.detalle) : '') + '</span>'
+      + '<span style="color:#1B5E20;font-size:12px;text-align:right;">' + escMad(r.destino) + '</span></div>').join('')
+    + '</div>').join('');
+}
+// el número de pendientes se ve en la pestaña aunque estés en otra
+setTimeout(loadParaLocal, 1500); setInterval(function(){ if (!document.hidden) loadParaLocal(); }, 120000);
 
 // ── DESPACHADOS ────────────────────────────────────────────
 async function loadDespachados(){
