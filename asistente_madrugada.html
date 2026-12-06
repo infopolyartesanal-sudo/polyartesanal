@@ -864,6 +864,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
     </div>
     <div id="hm-foto-preview"></div>
 
+    <div class="dest-pick" style="margin-top:14px;"></div>
     <button onclick="confirmHornear()" id="hm-confirm" style="width:100%;margin-top:18px;background:#1B5E20;color:#fff;border:none;border-radius:10px;padding:15px;font-size:16px;font-weight:700;cursor:pointer;"><i class="ti ti-send"></i> Horneado y despachar al Salón</button>
     <button onclick="noSalio()" style="width:100%;margin-top:8px;background:#fff;color:#666;border:1px solid #ccc;border-radius:10px;padding:11px;font-size:14px;font-weight:600;cursor:pointer;">🚫 Hoy no salió · sacar de la lista</button>
   </div>
@@ -897,6 +898,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
     <label style="display:block;background:#E8F5E9;color:#1B5E20;border-radius:8px;padding:11px;text-align:center;font-size:14px;font-weight:600;cursor:pointer;margin-top:6px;">
       <i class="ti ti-camera"></i> Sacar / elegir foto<input type="file" accept="image/*" onchange="prodFoto=this.files[0]||null;this.value='';document.getElementById('pm-foto').textContent=prodFoto?'📷 '+prodFoto.name:''" style="display:none;"></label>
     <div id="pm-foto" style="font-size:12px;color:#666;margin-top:4px;"></div>
+    <div class="dest-pick" style="margin-top:14px;"></div>
     <button onclick="confirmarProd()" id="pm-ok" style="width:100%;margin-top:16px;background:#1B5E20;color:#fff;border:none;border-radius:10px;padding:15px;font-size:16px;font-weight:700;cursor:pointer;"><i class="ti ti-send"></i> Despachar al Salón</button>
   </div>
 </div>
@@ -999,6 +1001,7 @@ function openHornear(id){
   document.getElementById('hm-u-box').style.display = peso ? 'none' : 'block';
   if (peso) { document.getElementById('hm-latas').textContent = latasTxt(pendingItem.cantidad); document.getElementById('hm-kg').value = ''; document.getElementById('hm-kg-merma').value = ''; setTimeout(()=>document.getElementById('hm-kg').focus(), 80); }
   updateMerma();
+  try { pintarDestinos(); } catch(e){}
   document.getElementById('hornear-modal').style.display = 'flex';
 }
 // Cuando algo no salió (no se horneó, se dejó en 0): se saca de la lista sin mandar nada al Salón ni cargar merma
@@ -1088,7 +1091,7 @@ async function confirmHornear(){
       await sbUpsert('salon_recepciones', [{
         producto_id: pendingItem.producto_id,
         producto_nombre: pendingItem.producto_nombre || pendingItem.producto_id,
-        cantidad: horn, unidad: peso ? 'kg' : 'u', sector_origen: 'madrugada', destino: 'salon', estado: 'despachado', foto_url: fotoUrl
+        cantidad: horn, unidad: peso ? 'kg' : 'u', sector_origen: 'madrugada', destino: 'salon', estado: 'despachado', foto_url: fotoUrl, local: destinoMad
       }]);
     }
     if(merma > 0){
@@ -1112,6 +1115,9 @@ async function confirmHornear(){
 // Lo que producen Panadería, Pastelería y Cocina NO va directo al Salón: queda acá.
 // Madrugada lo revisa, lo confirma y lo manda al local (todo o una parte).
 let paraLocal = [];
+let destinoMad = (function(){ try { return localStorage.getItem('mad_destino') || 'galvan'; } catch(e){ return 'galvan'; } })();
+const NOM_DEST = { galvan:'Galván', lacroze:'Lacroze' };
+function elegirDestino(d){ destinoMad = d; try { localStorage.setItem('mad_destino', d); } catch(e){} loadParaLocal(); try { pintarDestinos(); } catch(e){} }
 const ICON_SECT = { panaderia:'🍞 Panadería', pasteleria:'🍰 Pastelería', cocina:'🍳 Cocina' };
 function escMad(t){ return String(t==null?'':t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function fmtCant(q, u){ q = Math.round((+q||0)*1000)/1000; return String(q).replace('.', ',') + (u==='kg' ? ' kg' : ' u'); }
@@ -1124,33 +1130,45 @@ async function loadParaLocal(){
   const el = document.getElementById('local-list'); if (!el) return;
   const cnt = document.getElementById('local-count');
   if (cnt) cnt.textContent = paraLocal.length ? paraLocal.length + ' para mandar al local' : 'Nada pendiente';
-  el.innerHTML = !paraLocal.length ? emptyState('No hay nada esperando para el local.', 'Cuando una cocina termina algo para el local, aparece acá.') :
+  const selDest = '<div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap;"><b style="font-size:14px;">Mandar a:</b>'
+    + ['galvan','lacroze'].map(d => '<button onclick="elegirDestino(\'' + d + '\')" style="padding:9px 14px;border-radius:20px;font-size:14px;font-weight:700;cursor:pointer;border:2px solid ' + (d==='lacroze'?'#6A1B9A':'#1B5E20') + ';background:' + (destinoMad===d ? (d==='lacroze'?'#6A1B9A':'#1B5E20') : '#fff') + ';color:' + (destinoMad===d ? '#fff' : (d==='lacroze'?'#6A1B9A':'#1B5E20')) + ';">📍 ' + NOM_DEST[d] + '</button>').join('') + '</div>';
+  el.innerHTML = selDest + (!paraLocal.length ? emptyState('No hay nada esperando para el local.', 'Cuando una cocina termina algo para el local, aparece acá.') :
     paraLocal.map(r => '<div style="background:#fff;border:1px solid #C8E6C9;border-radius:12px;padding:12px;margin-bottom:9px;">'
       + '<div style="font-weight:700;font-size:15px;">' + escMad(r.producto_nombre || r.producto_id) + '</div>'
       + '<div style="font-size:12px;color:#666;margin-top:2px;">' + (ICON_SECT[r.sector_origen] || escMad(r.sector_origen)) + ' · ' + fmtCant(r.cantidad, r.unidad) + ' · ' + fmtHora(r.created_at) + '</div>'
       + '<div style="display:flex;gap:6px;margin-top:10px;">'
-      + '<button onclick="mandarAlLocal(' + r.id + ',false)" style="flex:2;background:#1B5E20;color:#fff;border:none;border-radius:8px;padding:11px;font-size:14px;font-weight:700;cursor:pointer;">🏪 Mandar todo</button>'
+      + '<button onclick="mandarAlLocal(' + r.id + ',false)" style="flex:2;background:' + (destinoMad==='lacroze'?'#6A1B9A':'#1B5E20') + ';color:#fff;border:none;border-radius:8px;padding:11px;font-size:14px;font-weight:700;cursor:pointer;">🏪 Todo a ' + NOM_DEST[destinoMad] + '</button>'
       + '<button onclick="mandarAlLocal(' + r.id + ',true)" style="flex:1;background:#E8F5E9;color:#1B5E20;border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;">Una parte</button>'
       + '<button onclick="quitarParaLocal(' + r.id + ')" title="No va al local" style="background:#fff;color:#B71C1C;border:1px solid #FFCDD2;border-radius:8px;padding:11px 12px;font-size:13px;cursor:pointer;">✕</button>'
-      + '</div></div>').join('');
+      + '</div></div>').join(''));
   setStatus('Listo');
   loadRegistroProd();
 }
+
+// Destino de lo que sale del horno: Galván o Lacroze (se ve y se elige en cada ventana de despacho)
+function pintarDestinos(){
+  document.querySelectorAll('.dest-pick').forEach(el => {
+    el.innerHTML = '<div style="font-size:13px;font-weight:700;margin-bottom:6px;">¿A qué local va?</div><div style="display:flex;gap:6px;">'
+      + ['galvan','lacroze'].map(d => '<button type="button" onclick="destinoMad=\'' + d + '\';try{localStorage.setItem(\'mad_destino\',\'' + d + '\')}catch(e){};pintarDestinos()" style="flex:1;padding:11px;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;border:2px solid ' + (d==='lacroze'?'#6A1B9A':'#1B5E20') + ';background:' + (destinoMad===d ? (d==='lacroze'?'#6A1B9A':'#1B5E20') : '#fff') + ';color:' + (destinoMad===d ? '#fff' : (d==='lacroze'?'#6A1B9A':'#1B5E20')) + ';">📍 ' + NOM_DEST[d] + '</button>').join('') + '</div>';
+  });
+  ['hm-confirm','pm-ok'].forEach(id => { const b = document.getElementById(id); if (b) { b.innerHTML = '<i class="ti ti-send"></i> Despachar a ' + NOM_DEST[destinoMad]; b.style.background = destinoMad==='lacroze' ? '#6A1B9A' : '#1B5E20'; } });
+}
+document.addEventListener('DOMContentLoaded', () => { try { pintarDestinos(); } catch(e){} });
 let _mandando = false;
 async function mandarAlLocal(id, parte){
   if (_mandando) return;
   const r = paraLocal.find(x => x.id === id); if (!r) return;
   let q = null;
   if (parte){
-    const v = prompt('¿Cuánto mandás al local de ' + (r.producto_nombre || '') + '? (hay ' + fmtCant(r.cantidad, r.unidad) + ')');
+    const v = prompt('¿Cuánto mandás a ' + NOM_DEST[destinoMad] + ' de ' + (r.producto_nombre || '') + '? (hay ' + fmtCant(r.cantidad, r.unidad) + ')');
     if (v === null) return;
     q = parseFloat(String(v).replace(',', '.'));
     if (!(q > 0) || q > +r.cantidad){ toast('Poné un número entre 0 y ' + fmtCant(r.cantidad, r.unidad)); return; }
   }
   _mandando = true; setStatus('Mandando…');
   try {
-    await polyRPC('madrugada_mandar_al_local', { p_id: id, p_cantidad: q });
-    toast('✅ Mandado al Salón: ' + fmtCant(q || r.cantidad, r.unidad) + ' ' + (r.producto_nombre || ''));
+    await polyRPC('madrugada_mandar_al_local', { p_id: id, p_cantidad: q, p_destino: destinoMad });
+    toast('✅ Mandado a ' + NOM_DEST[destinoMad] + ': ' + fmtCant(q || r.cantidad, r.unidad) + ' ' + (r.producto_nombre || ''));
   } catch(e){ alert('⚠️ ' + (e.message || e)); }
   _mandando = false;
   await loadParaLocal();
@@ -1319,6 +1337,7 @@ function abrirProdLibre(){
 function abrirProd(id){
   prodSel = recetasMad.find(r => String(r.id) === String(id)); if (!prodSel) return; prodFoto = null;
   document.getElementById('pm-nombre').textContent = prodSel._libre ? 'Otro producto' : prodSel.nombre;
+  try { pintarDestinos(); } catch(e){}
   document.getElementById('pm-libre-box').style.display = prodSel._libre ? 'block' : 'none';
   document.getElementById('pm-desc-box').style.display = prodSel._sinReceta ? 'none' : 'flex';
   prodSel._peso = prodSel.unidad_venta === 'kg' || esPorPeso(prodSel.nombre);
@@ -1415,7 +1434,7 @@ async function confirmarProd(){
   let foto = null; if (prodFoto) { try { foto = await uploadFoto(prodFoto, { producto_id: pid }); } catch (e) { console.warn('foto', e); } }
   try {
     await sbUpsert('salon_recepciones', [{ producto_id: pid, producto_nombre: prodSel.nombre, cantidad: Math.round(cant * 1000) / 1000, unidad: porKg ? 'kg' : 'u',
-      sector_origen: 'madrugada', destino: 'salon', estado: 'despachado', foto_url: foto }]);
+      sector_origen: 'madrugada', destino: 'salon', estado: 'despachado', foto_url: foto, local: destinoMad }]);
     if (!prodSel._sinReceta && document.getElementById('pm-desc').checked) {
       try { await polyRPC('registrar_produccion', { p_sector: 'madrugada', p_producto: prodSel.nombre, p_tandas: 1, p_unidades: cant, p_unidades_por_tanda: null }); } catch (e) { console.warn('insumos', e); }
     }

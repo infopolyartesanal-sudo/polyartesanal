@@ -12,7 +12,7 @@
     var url = typeof u === 'string' ? u : (u && u.url) || '', t = token();
     if (!t || url.indexOf(BASE) < 0 || window.__polySinFirma) return f0.call(this, u, o);
     var o2 = Object.assign({}, o || {}), h = new Headers((o && o.headers) || (typeof u !== 'string' && u && u.headers) || {});
-    h.set('x-poly-token', t); o2.headers = h;
+    h.set('x-poly-token', t); if (!h.has('x-poly-local')) h.set('x-poly-local', window.__polyLocalGestion || 'todos'); o2.headers = h;
     var self = this;
     return f0.call(self, u, o2).catch(function (e) {
       // si el navegador rechaza el encabezado, se sigue trabajando como antes
@@ -1645,9 +1645,9 @@ async function pdAhora(){try{const r=await polyRPC('salon_cierre_diario',{p_orig
 
 // Stock de lo que hay en el local (tabla salon_stock, la misma que usa el módulo Salón).
 // Se puede cargar desde un Excel, poner en 0 o corregir a mano. Cada carga queda registrada en salon_inventarios.
-let IS={rows:[],edit:{},cargado:false,f:'',sec:'',hist:[]};
+let IS={rows:[],edit:{},cargado:false,f:'',sec:'',hist:[],local:'galvan'};
 const IS_SECT={venta:'🏷️ Producto de venta',panaderia:'🍞 Panadería',pasteleria:'🎂 Pastelería',cocina:'🍳 Cocina',madrugada:'🌙 Madrugada',insumos:'🧻 Insumos del local'};
-async function cargarIS(){const [r,h]=await Promise.all([sbGet('salon_stock','order=sector,nombre'),sbGet('salon_inventarios','order=created_at.desc&limit=5').catch(()=>[]),PV.cargado?null:cargarPV().catch(()=>{})]);
+async function cargarIS(){const [r,h]=await Promise.all([sbGet('salon_stock','local=eq.'+IS.local+'&order=sector,nombre'),sbGet('salon_inventarios','local=eq.'+IS.local+'&order=created_at.desc&limit=5').catch(()=>[]),PV.cargado?null:cargarPV().catch(()=>{})]);
   // los nombres de producción vinculados a un producto de venta se agrupan ahí: solo se muestran si todavía tienen stock
   const grupo=x=>{if(String(x.id).startsWith('pv:'))return null;const k=normV(x.nombre);const a=pvAliasDe(k);if(a)return a.codigo;const p=(PV.prods||[]).find(p=>normV(p.nombre)===k);return p?p.codigo:null};
   IS.rows=(r||[]).map(x=>({...x,grupo:grupo(x)})).filter(x=>!x.grupo||+x.cantidad).sort((a,b)=>((a.sector==='venta'?0:1)-(b.sector==='venta'?0:1))||norm(a.nombre).localeCompare(norm(b.nombre)));
@@ -1660,7 +1660,8 @@ async function vInvSalon(){
   const cambios=isCambios();const conStock=IS.rows.filter(r=>+r.cantidad).length;
   const sectores=[...new Set(IS.rows.map(r=>r.sector||'insumos'))];
   const ult=IS.hist[0];
-  $('#app').innerHTML=`<h2>🏪 Inventario Salón</h2>
+  $('#app').innerHTML=`<h2>🏪 Inventario Salón · ${IS.local==='lacroze'?'Lacroze':'Galván'}</h2>
+  <div class="acciones" style="margin-bottom:6px">${[['galvan','📍 Galván'],['lacroze','📍 Lacroze']].map(([k,n])=>`<button class="btn ${IS.local===k?'':'sec'}" onclick="IS.local='${k}';IS.cargado=false;IS.edit={};vInvSalon()">${n}</button>`).join('')}</div>
   <p class="muted">El stock de lo que hay en el local, el mismo que ve el Salón. Va agrupado como se vende (Facturas, Empanadas, Cremonas…): lo que manda producción se suma al producto de venta según los vínculos de <a href="#venta">Productos de venta</a>. Podés cargarlo desde un Excel, ponerlo todo en 0 o corregir a mano. Los cambios se ven en el Salón en menos de un minuto.</p>
   <div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><div class="lbl">Productos</div><div class="val">${IS.rows.length}</div></div>
   <div class="card kpi"><div class="lbl">Con stock</div><div class="val">${conStock}</div></div>
@@ -1669,7 +1670,7 @@ async function vInvSalon(){
     <button class="btn" onclick="$('#isArch').click()">📥 Subir Excel de stock</button><input type="file" id="isArch" accept=".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" style="display:none" onchange="isLeerExcel(this.files[0]);this.value=''">
     <button class="btn sec" onclick="isPlantilla()">⬇️ Descargar planilla para completar</button>
     <button class="btn oro" onclick="pdAbrir()">🌙 Productos del día (a 0 a medianoche)</button>
-    <button class="btn rojo" onclick="confirmar('¿Poner en 0 el stock de TODOS los productos del Salón?',isCero)">0️⃣ Poner todo en 0</button>
+    <button class="btn rojo" onclick="confirmar('¿Poner en 0 el stock de TODOS los productos de '+(IS.local==='lacroze'?'Lacroze':'Galván')+'?',isCero)">0️⃣ Poner todo en 0</button>
     <button class="btn sec" onclick="IS.cargado=false;vInvSalon()">🔄 Recargar</button>
   </div>
   ${cambios.length?`<div class="alerta" style="position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>${cambios.length} cambio${cambios.length>1?'s':''} sin guardar</b><button class="btn" onclick="isGuardar()">💾 Guardar cambios</button><button class="btn sec" onclick="IS.edit={};IS.origen=null;vInvSalon()">Descartar</button></div>`:''}
@@ -1683,15 +1684,15 @@ async function vInvSalon(){
   ${cambios.length?`<div class="acciones" style="margin-top:10px"><button class="btn" onclick="isGuardar()">💾 Guardar ${cambios.length} cambio${cambios.length>1?'s':''}</button></div>`:''}`;
 }
 function isSet(id,v){IS.edit[id]=v===''?0:+v;vInvSalon()}
-async function isUnidad(id,u){const r=IS.rows.find(x=>x.id===id);if(!r)return;await sbUpd('salon_stock','id=eq.'+encodeURIComponent(id),{unidad:u});r.unidad=u;toast('Unidad actualizada ✅')}
+async function isUnidad(id,u){const r=IS.rows.find(x=>x.id===id);if(!r)return;await sbUpd('salon_stock','local=eq.'+IS.local+'&id=eq.'+encodeURIComponent(id),{unidad:u});r.unidad=u;toast('Unidad actualizada ✅')}
 async function isGuardar(tipo,archivo){
   tipo=tipo||(IS.origen&&IS.origen.tipo)||'manual';archivo=archivo||(IS.origen&&IS.origen.archivo)||null;
   const cambios=isCambios();if(!cambios.length)return toast('No hay cambios para guardar');
   const ahora=new Date().toISOString();
   const rows=cambios.map(({grupo,...r})=>({...r,cantidad:isNum(IS.edit[r.id]),updated_at:ahora}));
-  for(let i=0;i<rows.length;i+=200)await sbIns('salon_stock?on_conflict=id',rows.slice(i,i+200),true);
+  for(let i=0;i<rows.length;i+=200)await sbIns('salon_stock?on_conflict=local,id',rows.slice(i,i+200).map(r=>({...r,local:IS.local})),true);
   const det=cambios.map(r=>({id:r.id,nombre:r.nombre,antes:isNum(r.cantidad),despues:isNum(IS.edit[r.id])}));
-  try{await sbIns('salon_inventarios',[{tipo,usuario:(window.POLY_USUARIO||{}).usuario||null,archivo,detalle:det}])}catch(e){}
+  try{await sbIns('salon_inventarios',[{tipo,usuario:(window.POLY_USUARIO||{}).usuario||null,archivo,detalle:det,local:IS.local}])}catch(e){}
   toast('Stock del Salón actualizado ✅ ('+rows.length+' productos)',4000);IS.cargado=false;IS.origen=null;vInvSalon();
 }
 async function isCero(){IS.rows.forEach(r=>{IS.edit[r.id]=0});await isGuardar('cero')}

@@ -23,7 +23,7 @@
     if (url.indexOf(BASE) >= 0 && !t && metodo !== 'GET' && !/rpc\/(login|verificar_sesion|cerrar_sesion)/.test(url)) avisoSesion();
     if (!t || url.indexOf(BASE) < 0 || window.__polySinFirma) return f0.call(this, u, o);
     var o2 = Object.assign({}, o || {}), h = new Headers((o && o.headers) || (typeof u !== 'string' && u && u.headers) || {});
-    h.set('x-poly-token', t); o2.headers = h;
+    h.set('x-poly-token', t); try { var pl = localStorage.getItem('poly_local'); if (pl && !h.has('x-poly-local')) h.set('x-poly-local', pl); } catch (e) {} o2.headers = h;
     var self = this;
     return f0.call(self, u, o2).then(function (resp) {
       // Si la base rechaza por sesión vencida o sin permiso, se avisa en pantalla (antes fallaba en silencio)
@@ -1204,7 +1204,7 @@ function renderStock(filterQ) {
 function filterStock(q) { renderStock(q); }
 
 // Solo Micaela Ramos (usuario 'salon') y Poly (admin) pueden tocar el stock a mano, los precios y el Inicial del control
-function puedeEditarStock(){ const u = window.POLY_USUARIO || {}; return u.rol === 'admin' || u.usuario === 'salon'; }
+function puedeEditarStock(){ const u = window.POLY_USUARIO || {}; return u.rol === 'admin' || u.usuario === 'salon' || u.usuario === 'lacroze'; }
 // El usuario se confirma después de que la pantalla ya se dibujó: se vuelve a dibujar para que Micaela/Poly vean los controles de edición
 document.addEventListener('poly-usuario', function(){
   try { if (typeof renderStock === 'function') renderStock(); } catch(e){}
@@ -1511,7 +1511,7 @@ function imprimirTicketConsumo(d){
   const w = window.open('', '_blank', 'width=380,height=640'); if (!w) { alert('Habilitá las ventanas emergentes para imprimir el ticket.'); return; }
   const esc = x => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const f = new Date(); const fecha = f.toLocaleDateString('es-AR') + ' ' + f.toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'});
-  const copia = t => '<div class="tk"><div class="c b g">POLY ARTESANAL</div><div class="c">Galván 3512 · Villa Urquiza</div><hr>'
+  const copia = t => '<div class="tk"><div class="c b g">POLY ARTESANAL</div><div class="c">' + dirLocal() + '</div><hr>'
     + '<div class="c b">' + (d.tipo === 'degustacion' ? 'DEGUSTACIÓN' : 'CONSUMO INTERNO') + '</div><div class="c">' + t + '</div><hr>'
     + '<div>Fecha: ' + fecha + '</div>'
     + '<div class="it"><span>' + esc(String(d.cantidad).replace('.', ',')) + ' × ' + esc(d.nombre) + '</span>' + (d.precio ? '<span>$ ' + Math.round(d.precio * d.cantidad).toLocaleString('es-AR') + '</span>' : '') + '</div>'
@@ -2958,7 +2958,7 @@ function renderTareas(){
       var tot = its.reduce(function (a, i) { return a + (+i.cantidad || 0) * (+i.precio || 0); }, 0), pago = +p.sena || 0;
       w.document.open();
       w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Remito pedido ' + p.numero + '</title><style>@page{size:A4;margin:12mm}body{font:13px/1.4 Arial,sans-serif;color:#000}h1{font-size:20px;margin:0}table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #999;padding:6px 8px;text-align:left}th{background:#eee}.r{text-align:right}.cab{display:flex;justify-content:space-between;border-bottom:2px solid #000;padding-bottom:8px}.firma{margin-top:60px;display:flex;gap:40px}.firma div{flex:1;border-top:1px solid #000;text-align:center;padding-top:4px}</style></head><body>' +
-        '<div class="cab"><div><h1>Poly Artesanal</h1><div>Panadería de Autor · Galván 3512, Villa Urquiza</div></div><div style="text-align:right"><b style="font-size:16px">REMITO DE ENTREGA</b><div>Pedido N° ' + p.numero + '</div><div>Fecha: ' + f + (p.hora_retiro ? ' · ' + esc(p.hora_retiro) : '') + '</div></div></div>' +
+        '<div class="cab"><div><h1>Poly Artesanal</h1><div>Panadería de Autor · ' + dirLocal() + '</div></div><div style="text-align:right"><b style="font-size:16px">REMITO DE ENTREGA</b><div>Pedido N° ' + p.numero + '</div><div>Fecha: ' + f + (p.hora_retiro ? ' · ' + esc(p.hora_retiro) : '') + '</div></div></div>' +
         '<p><b>Cliente:</b> ' + esc(p.cliente) + (p.telefono ? ' · Tel. ' + esc(p.telefono) : '') + '<br><b>Entrega:</b> ' + (p.envio ? 'Envío a ' + esc(p.direccion || '') : 'Retira en el local') + (p.notas ? '<br><b>Notas:</b> ' + esc(p.notas) : '') + '</p>' +
         '<table><tr><th>Producto</th><th class="r">Cantidad</th><th>Unidad</th><th class="r">Precio</th><th class="r">Subtotal</th></tr>' + its.map(function (i) { return '<tr><td>' + esc(i.producto) + (i.bultos ? '<div style="font-size:12px;color:#333">📦 ' + esc(i.bultos) + '</div>' : '') + '</td><td class="r">' + (+i.cantidad) + '</td><td>' + esc(i.unidad || 'u') + '</td><td class="r">' + plata(i.precio) + '</td><td class="r">' + plata((+i.cantidad || 0) * (+i.precio || 0)) + '</td></tr>'; }).join('') +
         '<tr><td colspan="4" class="r"><b>TOTAL</b></td><td class="r"><b>' + plata(tot) + '</b></td></tr>' + (pago > 0 ? '<tr><td colspan="4" class="r">Pagado / seña</td><td class="r">' + plata(pago) + '</td></tr><tr><td colspan="4" class="r"><b>Saldo</b></td><td class="r"><b>' + plata(Math.max(0, tot - pago)) + '</b></td></tr>' : '') + '</table>' +
@@ -3382,6 +3382,12 @@ window.polyEtiquetas = function (p, its) {
   function init() { buscadorSelect('egr-producto', 'Escribí el producto…'); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
+</script>
+<script>
+/* Sucursales: dirección y cartel del local según el usuario */
+function dirLocal(){ var u = window.POLY_USUARIO || {}; return u.local === 'lacroze' ? 'Av. Federico Lacroze 3078 · Colegiales' : 'Galván 3512 · Villa Urquiza'; }
+(function marcarLocal(n){ var u = window.POLY_USUARIO; if (!u) { if ((n||0) < 40) setTimeout(function(){ marcarLocal((n||0)+1); }, 500); return; }
+  if (u.local === 'lacroze') { var h = document.querySelector('h1'); if (h && h.textContent.indexOf('Lacroze') < 0) h.innerHTML += ' <span style="background:#6a1b9a;color:#fff;padding:2px 10px;border-radius:10px;font-size:.7em">📍 Lacroze</span>'; } })();
 </script>
 </body>
 </html>

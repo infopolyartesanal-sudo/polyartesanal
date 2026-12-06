@@ -355,6 +355,19 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
   <div class="logo">🏭</div>
   <h1>PolyArtesanal</h1>
   <p>Sistema de Gestión — Seleccioná tu sector</p>
+  <div id="selLocal" style="display:flex;gap:8px;align-items:center;margin:6px 0 4px;font-family:system-ui,sans-serif;font-size:14px;"></div>
+  <script>
+  (function(){
+    function pintar(){ var l = 'galvan'; try { l = localStorage.getItem('poly_local') || 'galvan'; } catch (e) {}
+      var el = document.getElementById('selLocal'); if (!el) return;
+      el.innerHTML = '<span style="color:var(--text2)">Caja y Salón de:</span>' + [['galvan','Galván'],['lacroze','Lacroze']].map(function (x) {
+        var on = l === x[0];
+        return '<button onclick="polyElegirLocal(\'' + x[0] + '\')" style="padding:6px 14px;border-radius:16px;cursor:pointer;font-weight:700;border:2px solid ' + (x[0]==='lacroze'?'#6a1b9a':'#2e9e5b') + ';background:' + (on ? (x[0]==='lacroze'?'#6a1b9a':'#2e9e5b') : 'transparent') + ';color:' + (on ? '#fff' : 'var(--text)') + '">📍 ' + x[1] + '</button>';
+      }).join(''); }
+    window.polyElegirLocal = function (l) { try { localStorage.setItem('poly_local', l); } catch (e) {} pintar(); };
+    pintar();
+  })();
+  </script>
   <div class="grid">
     <a href="gestion.html" class="card card-central" style="--accent:#0C461F;">
       <span class="icon">📊</span>

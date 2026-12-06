@@ -23,7 +23,7 @@
     if (url.indexOf(BASE) >= 0 && !t && metodo !== 'GET' && !/rpc\/(login|verificar_sesion|cerrar_sesion)/.test(url)) avisoSesion();
     if (!t || url.indexOf(BASE) < 0 || window.__polySinFirma) return f0.call(this, u, o);
     var o2 = Object.assign({}, o || {}), h = new Headers((o && o.headers) || (typeof u !== 'string' && u && u.headers) || {});
-    h.set('x-poly-token', t); o2.headers = h;
+    h.set('x-poly-token', t); try { var pl = localStorage.getItem('poly_local'); if (pl && !h.has('x-poly-local')) h.set('x-poly-local', pl); } catch (e) {} o2.headers = h;
     var self = this;
     return f0.call(self, u, o2).then(function (resp) {
       // Si la base rechaza por sesión vencida o sin permiso, se avisa en pantalla (antes fallaba en silencio)
@@ -318,7 +318,7 @@ const COND={cf:'Consumidor final',ri:'Responsable inscripto',mono:'Monotributist
 // Si la caja está adentro del Salón (solapa), no hace falta el botón para volver
 try{if(window.top!==window)document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('bSalon');if(b)b.style.display='none'})}catch(e){}
 const ES_ADMIN=(()=>{try{return (JSON.parse(localStorage.getItem('poly_usuario')||'null')||{}).rol==='admin'}catch(e){return false}})();
-let LIBRE=null,PROD=[],TOP=[],CLIENTES=[],SALDOS={},CFG={},TURNO=null,lista='minorista',carrito=[],cliente={tipo:'cf'},REM={on:false,dir:'',notas:''},PEDIDO=null;
+let LOCAL='galvan',LIBRE=null,PROD=[],TOP=[],CLIENTES=[],SALDOS={},CFG={},TURNO=null,lista='minorista',carrito=[],cliente={tipo:'cf'},REM={on:false,dir:'',notas:''},PEDIDO=null;
 
 async function cargar(){
   const desde=new Date(Date.now()-30*864e5).toISOString();
@@ -350,8 +350,9 @@ setInterval(()=>{if(!carrito.length&&$('#ov').style.display!=='flex')cargar().ca
 async function estadoTurno(){
   let r=null;try{r=await rpc('caja_resumen')}catch(e){toast('⚠️ '+e.message,5000)}
   TURNO=r&&r.abierto?r:null;
+  LOCAL=(r&&r.local)||'galvan';if(LOCAL!=='galvan'&&CFG.domicilio_por_local&&CFG.domicilio_por_local[LOCAL])CFG.domicilio=CFG.domicilio_por_local[LOCAL];
   const modo=CFG.modo||'prueba';
-  $('#estado').innerHTML=TURNO?`Turno <b>${esc(TURNO.turno.turno)}</b> abierto · ${TURNO.ventas} ventas · <b>${plata(TURNO.total)}</b> ${modo==='prueba'?'<span class="tag prueba">MODO PRUEBA · sin factura</span>':modo==='homologacion'?'<span class="tag prueba">ARCA PRUEBA</span>':''}`:'<span style="color:var(--rojo);font-weight:700">Caja cerrada</span> · abrí el turno para empezar a vender';
+  $('#estado').innerHTML=(LOCAL==='lacroze'?'<b style="background:#6a1b9a;color:#fff;padding:2px 8px;border-radius:8px;margin-right:6px">📍 LACROZE</b>':'')+(TURNO?`Turno <b>${esc(TURNO.turno.turno)}</b> abierto · ${TURNO.ventas} ventas · <b>${plata(TURNO.total)}</b> ${modo==='prueba'?'<span class="tag prueba">MODO PRUEBA · sin factura</span>':modo==='homologacion'?'<span class="tag prueba">ARCA PRUEBA</span>':''}`:'<span style="color:var(--rojo);font-weight:700">Caja cerrada</span> · abrí el turno para empezar a vender');
   $('#bTurno').textContent=TURNO?'🔒 Cerrar turno':'🔓 Abrir turno';$('#bTurno').className='tb'+(TURNO?'':' oro');
   pintarCarrito();
 }
