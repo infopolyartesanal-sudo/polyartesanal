@@ -873,7 +873,7 @@ function porCanal(cierres){const o={};cierres.forEach(c=>{const fp=c.formas_pago
   const resto=(+c.total||0)-s;if(resto>1)o['Sin detallar']=(o['Sin detallar']||0)+resto});return o}
 function comisiones(){return D.config.comisiones||{}}
 function impCfg(){return Object.assign({iva:21,iibb:3,mp:30},(D.config&&D.config.impuestos)||{})}
-function fijosMensuales(){return D.gastosFijos.filter(g=>g.activo!==false).reduce((s,g)=>{const n=Math.max(1,+g.intervalo||1);const m=+g.monto||0;return s+(g.frecuencia==='semana'?m*52/12/n:g.frecuencia==='dia'?m*30/n:g.frecuencia==='año'?m/12/n:m/n)},0)}
+function fijosMensuales(){return D.gastosFijos.filter(g=>g.activo!==false&&enLoc(g)).reduce((s,g)=>{const n=Math.max(1,+g.intervalo||1);const m=+g.monto||0;return s+(g.frecuencia==='semana'?m*52/12/n:g.frecuencia==='dia'?m*30/n:g.frecuencia==='año'?m/12/n:m/n)},0)}
 function comisionDe(canal,monto){return monto*((+comisiones()[canal]||0)/100)}
 
 // ================= SOLICITUDES DE CUENTA MAYORISTA (web) =================
@@ -2914,12 +2914,14 @@ function editarProveedor(id){const p=id?D.proveedores.find(x=>x.id===id):{};
     if(id){const [x]=await sbUpd('proveedores','id=eq.'+id,row);Object.assign(p,x)}else{const [x]=await sbIns('proveedores',[row]);D.proveedores.push(x)}cerrarModal();vCompras()}}
 
 // ================= FINANZAS =================
-let perFin=0;
+let perFin=0,locFin='todo';
+const enLoc=x=>locFin==='todo'||(x.local||'galvan')===locFin;
 function costoVentaItem(i){const m=recetaDeVenta(i.producto);if(!m)return null;let u=+i.cantidad||0;if(i.unidad==='kg'&&m.peso>0)u=u/m.peso;return {costo:u*costoUnit(m.receta),seccion:m.receta.seccion||'OTROS'}}
 function vFinanzas(){
+  const CI=D.cierres.filter(enLoc);
   const [a,b]=mesRango(perFin);const nombreMes=new Date(a+'T12:00:00').toLocaleDateString('es-AR',{month:'long',year:'numeric'});
-  const cier=D.cierres.filter(c=>{const d=diaLocal(c.fecha);return d>=a&&d<=b});
-  const fac=D.facturas.filter(f=>f.fecha&&f.fecha>=a&&f.fecha<=b);const gas=D.gastos.filter(g=>g.fecha>=a&&g.fecha<=b);
+  const cier=CI.filter(c=>{const d=diaLocal(c.fecha);return d>=a&&d<=b});
+  const fac=locFin==='lacroze'?[]:D.facturas.filter(f=>f.fecha&&f.fecha>=a&&f.fecha<=b);const gas=D.gastos.filter(g=>g.fecha>=a&&g.fecha<=b&&enLoc(g));
   const ing=cier.reduce((s,c)=>s+(+c.total||0),0),gF=fac.reduce((s,f)=>s+(+f.total||0),0),gM=gas.reduce((s,g)=>s+(+g.monto||0),0);
   const pc=porCanal(cier);const totCom=Object.entries(pc).reduce((s,[k,v])=>s+comisionDe(k,v),0);
   const IC=impCfg();const ivaD=ing*IC.iva/(100+IC.iva),ivaC=fac.reduce((s,f)=>s+(+f.impuestos||0),0),ivaN=Math.max(0,ivaD-ivaC),iibbM=(ing-ivaD)*IC.iibb/100;
@@ -2928,20 +2930,21 @@ function vFinanzas(){
   // contribución por sección (según productos cargados)
   const sec={};let conItems=0,sinRec=0;cier.forEach(c=>(c.items||[]).forEach(i=>{conItems+=+i.total||0;const x=costoVentaItem(i);const k=x?x.seccion:'Sin receta';sec[k]=sec[k]||{v:0,c:0,n:0};sec[k].v+=+i.total||0;if(x)sec[k].c+=x.costo;else sinRec+=+i.total||0}));
   // semanas
-  const l0=lunes(hoy()),sem=[];for(let k=7;k>=0;k--){const d0=sumaDias(l0,-7*k),d1=sumaDias(d0,6);const cs=D.cierres.filter(c=>{const d=diaLocal(c.fecha);return d>=d0&&d<=d1});const p=porCanal(cs);const t=cs.reduce((s,c)=>s+(+c.total||0),0);sem.push({d0,t,ef:p['Efectivo']||0})}
+  const l0=lunes(hoy()),sem=[];for(let k=7;k>=0;k--){const d0=sumaDias(l0,-7*k),d1=sumaDias(d0,6);const cs=CI.filter(c=>{const d=diaLocal(c.fecha);return d>=d0&&d<=d1});const p=porCanal(cs);const t=cs.reduce((s,c)=>s+(+c.total||0),0);sem.push({d0,t,ef:p['Efectivo']||0})}
   const mxS=Math.max(1,...sem.map(x=>x.t));
   const mov=[...cier.map(c=>({f:diaLocal(c.fecha),d:'Venta '+(c.turno||''),m:+c.total,t:'i'})),...fac.map(f=>({f:f.fecha,d:'Factura '+f.proveedor,m:-f.total,t:'f'})),...gas.map(g=>({f:g.fecha,d:g.concepto+(g.categoria?' ('+g.categoria+')':''),m:-g.monto,t:'g',id:g.id}))].sort((x,y)=>y.f.localeCompare(x.f));
   window._movFin=mov;
-  const ultimos=[];for(let i=0;i<14;i++){const d=sumaDias(hoy(),-i);const cs=D.cierres.filter(c=>diaLocal(c.fecha)===d);if(!cs.length&&i>0)continue;const p=porCanal(cs);ultimos.push({d,p,t:cs.reduce((s,c)=>s+(+c.total||0),0)})}
+  const ultimos=[];for(let i=0;i<14;i++){const d=sumaDias(hoy(),-i);const cs=CI.filter(c=>diaLocal(c.fecha)===d);if(!cs.length&&i>0)continue;const p=porCanal(cs);ultimos.push({d,p,t:cs.reduce((s,c)=>s+(+c.total||0),0)})}
   const canalesUsados=CANALES.concat(['Sin detallar']).filter(c=>pc[c]);
   $('#app').innerHTML=`<h2>💰 Finanzas</h2>
+  <div class="acciones" style="margin-bottom:6px">${[['todo','🏬 Todo'],['galvan','📍 Galván'],['lacroze','📍 Lacroze']].map(([k,n])=>`<button class="btn ${locFin===k?'':'sec'}" onclick="locFin='${k}';vFinanzas()">${n}</button>`).join('')}</div>${locFin==='lacroze'&&!CI.length?'<p class="muted">Lacroze todavía no tiene ventas cargadas: el punto de equilibrio usa materia prima estimada hasta que venda con su propia caja.</p>':''}
   <div class="acciones"><button class="btn" onclick="nuevoCierre()">💵 Cargar venta del día</button><button class="btn sec" onclick="nuevoGasto()">➖ Registrar gasto</button><button class="btn sec" onclick="editarComisiones()">⚙️ Comisiones e impuestos</button><button class="btn sec" onclick="exportarCSV()">⬇️ Exportar (CSV)</button>
   <select style="max-width:200px" onchange="perFin=+this.value;vFinanzas()">${[0,-1,-2,-3,-4,-5].map(o=>{const [x]=mesRango(o);return `<option value="${o}" ${o===perFin?'selected':''}>${new Date(x+'T12:00:00').toLocaleDateString('es-AR',{month:'long',year:'numeric'})}</option>`}).join('')}</select></div>
   <div class="grid g4"><div class="card kpi"><div class="lbl">Ventas · ${nombreMes}</div><div class="val">${$$(ing)}</div><div class="sub muted">${dias} días cargados · promedio ${$$(dias?ing/dias:0)}/día</div></div>
   <div class="card kpi"><div class="lbl">💵 Efectivo</div><div class="val">${$$(ef)}</div><div class="sub muted">${ing?fnum(ef/ing*100,1)+'% de la venta':''}</div></div>
   <div class="card kpi"><div class="lbl">📱 Online / digital</div><div class="val">${$$(on)}</div><div class="sub muted">${ing?fnum(on/ing*100,1)+'% de la venta':''}${totCom?' · comisiones −'+$$(totCom):''}</div></div>
   <div class="card kpi"><div class="lbl">Resultado del mes</div><div class="val" style="color:${util>=0?'var(--verde)':'var(--rojo)'}">${$$(util)}</div><div class="sub muted">${ing?'margen '+fnum(util/ing*100,1)+'%':''}</div></div></div>
-  ${(()=>{const cc=D.cierres.filter(c=>c.total_articulos!=null).slice(0,20);const malos=cc.filter(c=>Math.abs(difCaja(c))>tolCaja()).length;
+  ${(()=>{const cc=CI.filter(c=>c.total_articulos!=null).slice(0,20);const malos=cc.filter(c=>Math.abs(difCaja(c))>tolCaja()).length;
     return `<div class="card" style="margin-top:12px"><h3>🔎 Control de caja <span class="muted">· lo cobrado vs lo vendido en Ayres, por turno</span></h3>
     <div class="acciones" style="margin-bottom:6px"><span class="muted">Avisar desde una diferencia de</span> <input type="number" class="mini" value="${tolCaja()}" onchange="guardarTolCaja(this.value)" style="width:110px"> <span class="muted">por turno</span></div>
     ${cc.length?`<div class="scroll"><table><tr><th>Fecha</th><th>Turno</th><th>Responsable</th><th class="num">Cobrado</th><th class="num">Vendido en Ayres</th><th class="num">Diferencia</th></tr>
@@ -2988,7 +2991,7 @@ function vFinanzas(){
   <div class="card scroll"><h3>🗓️ Últimos días</h3><table><tr><th>Día</th><th class="num">💵 Efectivo</th><th class="num">📱 Online</th><th class="num">Total</th></tr>
     ${ultimos.map(x=>{const e=x.p['Efectivo']||0;return `<tr><td>${new Date(x.d+'T12:00:00').toLocaleDateString('es-AR',{weekday:'short',day:'2-digit',month:'2-digit'})}</td><td class="num">${$$(e)}</td><td class="num">${$$(x.t-e)}</td><td class="num"><b>${x.t?$$(x.t):'<span class="chip med">sin cargar</span>'}</b></td></tr>`}).join('')}</table></div></div>
   <div class="grid g2" style="margin-top:12px">
-  <div class="card"><h3>📌 Gastos fijos</h3><table>${D.gastosFijos.filter(g=>g.activo!==false).map(g=>{const dd=g.proximo_vencimiento?Math.round((new Date(g.proximo_vencimiento+'T12:00:00')-new Date(hoy()+'T12:00:00'))/864e5):null;
+  <div class="card"><h3>📌 Gastos fijos</h3><table>${D.gastosFijos.filter(g=>g.activo!==false&&enLoc(g)).map(g=>{const dd=g.proximo_vencimiento?Math.round((new Date(g.proximo_vencimiento+'T12:00:00')-new Date(hoy()+'T12:00:00'))/864e5):null;
     return `<tr><td>${esc(g.nombre)}<br><span class="muted">${esc(g.categoria||'')} · cada ${g.intervalo>1?g.intervalo+' ':''}${esc(g.frecuencia||'mes')}</span></td><td class="num">${$$(g.monto)}</td><td>${g.proximo_vencimiento?`<span class="chip ${dd<0?'mal':dd<=(g.dias_aviso||3)?'med':'neu'}">${fechaCorta(g.proximo_vencimiento)}</span>`:''}</td><td><button class="btn peq" onclick="pagarFijo('${g.id}')">Pagar</button></td></tr>`}).join('')}</table>
     <button class="btn sec peq" style="margin-top:8px" onclick="nuevoFijo()">+ gasto fijo</button></div>
   <div class="card scroll"><h3>📋 Movimientos</h3><table>${mov.slice(0,80).map(m=>`<tr><td>${fechaCorta(m.f)}</td><td>${esc(m.d)}</td><td class="num ${m.m>=0?'up':'down'}">${$$(m.m)}</td><td>${m.t==='g'?`<button class="btn sec peq" onclick="confirmar('¿Borrar este gasto?',async()=>{await sbDel('gastos','id=eq.${m.id}');D.gastos=D.gastos.filter(x=>x.id!=='${m.id}');vFinanzas()})">×</button>`:''}</td></tr>`).join('')}</table></div></div>`;
@@ -3116,7 +3119,7 @@ function pagarFijo(id){const g=D.gastosFijos.find(x=>x.id===id);
 function nuevoFijo(){modal(`<h3>Nuevo gasto fijo</h3><div class="fila"><div><label>Nombre</label><input id="nfN" placeholder="Ej: Alquiler, Luz, Sueldo Juan"></div><div><label>Categoría</label><input id="nfC"></div></div>
   <div class="fila"><div><label>Monto</label><input id="nfM" type="number" step="any"></div><div><label>Se paga cada</label><select id="nfF"><option value="mes">mes</option><option value="semana">semana</option><option value="año">año</option></select></div><div><label>Próximo vencimiento</label><input id="nfV" type="date"></div><div><label>Avisar días antes</label><input id="nfA" type="number" value="3"></div></div>
   <div class="acciones" style="margin-top:10px"><button class="btn" id="bNF">💾 Guardar</button></div>`);
-  $('#bNF').onclick=async()=>{if(!$('#nfN').value.trim())return;const [g]=await sbIns('gastos_fijos',[{nombre:$('#nfN').value.trim(),categoria:$('#nfC').value.trim(),monto:+$('#nfM').value||0,frecuencia:$('#nfF').value,intervalo:1,proximo_vencimiento:$('#nfV').value||null,dias_aviso:+$('#nfA').value||3}]);D.gastosFijos.push(g);cerrarModal();vFinanzas()}}
+  $('#bNF').onclick=async()=>{if(!$('#nfN').value.trim())return;const [g]=await sbIns('gastos_fijos',[{nombre:$('#nfN').value.trim(),categoria:$('#nfC').value.trim(),monto:+$('#nfM').value||0,frecuencia:$('#nfF').value,intervalo:1,proximo_vencimiento:$('#nfV').value||null,dias_aviso:+$('#nfA').value||3,local:locFin==='lacroze'?'lacroze':'galvan'}]);D.gastosFijos.push(g);cerrarModal();vFinanzas()}}
 function exportarCSV(){const rows=[['Fecha','Concepto','Monto']].concat((window._movFin||[]).map(m=>[m.f,m.d,Math.round(m.m)]));
   const csv='﻿'+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='finanzas_poly.csv';a.click()}
 
