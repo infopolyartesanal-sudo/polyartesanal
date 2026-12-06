@@ -545,6 +545,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
     <button class="tab" onclick="switchTab('egresos')" id="tab-egresos"><i class="ti ti-arrow-up"></i>Egresos</button>
     <button class="tab" onclick="switchTab('informe')" id="tab-informe"><i class="ti ti-printer"></i>Informe</button>
     <button class="tab" onclick="switchTab('chat')" id="tab-chat"><i class="ti ti-checklist"></i>Tareas</button>
+    <button class="tab" onclick="switchTab('papelera')" id="tab-papelera" style="display:none"><i class="ti ti-paper-bag"></i>Papelera</button>
   </div>
 
   <!-- CAJA (punto de venta adentro del Salón; el carrito se mantiene al cambiar de solapa) -->
@@ -645,6 +646,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
   </div>
 
   <!-- EGRESOS -->
+  <div class="panel" id="panel-papelera"><div id="papLista" style="padding:4px 0">Cargando…</div></div>
   <div class="panel" id="panel-egresos">
     <div class="scrollable" id="egresos-list">
       <div style="font-size:13px;font-weight:600;color:var(--primary-dark);padding:4px 4px 10px;">Registrar egreso de mercadería</div>
@@ -1698,6 +1700,7 @@ function switchTab(name) {
   if (name==='stock') renderStock();
   if (name==='control' && typeof loadControl==='function') loadControl();
   if (name==='chat' && typeof renderTareas==='function') renderTareas();
+  if (name==='papelera') cargarPapelera();
   if (name==='insumos') renderInsumosPanel();
   if (name==='recepcion') { renderRecepcionHistory(); loadDespachosPendientes(); }
   if (name==='comanda') { loadMisComandas(); if (typeof loadPedidos_salon==='function') loadPedidos_salon(); }
@@ -3388,6 +3391,49 @@ window.polyEtiquetas = function (p, its) {
 function dirLocal(){ var u = window.POLY_USUARIO || {}; return u.local === 'lacroze' ? 'Av. Federico Lacroze 3078 · Colegiales' : 'Galván 3512 · Villa Urquiza'; }
 (function marcarLocal(n){ var u = window.POLY_USUARIO; if (!u) { if ((n||0) < 40) setTimeout(function(){ marcarLocal((n||0)+1); }, 500); return; }
   if (u.local === 'lacroze') { var h = document.querySelector('h1'); if (h && h.textContent.indexOf('Lacroze') < 0) h.innerHTML += ' <span style="background:#6a1b9a;color:#fff;padding:2px 10px;border-radius:10px;font-size:.7em">📍 Lacroze</span>'; } })();
+</script>
+<script>
+/* Papelera y limpieza del local (Lacroze): stock visible, se descuenta solo con las ventas y se repone a mano */
+function esLacroze(){ var u = window.POLY_USUARIO || {}; var pl = null; try { pl = localStorage.getItem('poly_local'); } catch (e) {} return u.local === 'lacroze' || (u.rol === 'admin' && pl === 'lacroze'); }
+(function mostrarTabPapelera(n){ var u = window.POLY_USUARIO; if (!u) { if ((n||0) < 40) setTimeout(function(){ mostrarTabPapelera((n||0)+1); }, 500); return; }
+  if (esLacroze()) { var t = document.getElementById('tab-papelera'); if (t) t.style.display = ''; } })();
+var PAP = [];
+function papNum(x){ x = Math.round((+x||0)*100)/100; return String(x).replace('.', ','); }
+async function cargarPapelera(){
+  var el = document.getElementById('papLista'); if (!el) return;
+  try { PAP = await window.polyRPC('papelera_local_lista', {}) || []; } catch (e) { el.innerHTML = '<p style="color:#b71c1c">No se pudo cargar: ' + (e.message||e) + '</p>'; return; }
+  var edita = typeof puedeEditarStock === 'function' && puedeEditarStock();
+  var bajos = PAP.filter(function(x){ return x.minimo != null && +x.stock <= +x.minimo; }).length;
+  var grupos = {}; PAP.forEach(function(x){ (grupos[x.categoria || 'OTROS'] = grupos[x.categoria || 'OTROS'] || []).push(x); });
+  var h = '<h3 style="margin:4px 0 6px">🧻 Papelera y limpieza del local</h3>'
+    + '<p style="font-size:13px;color:#666;margin:0 0 10px">Se descuenta solo con cada venta (un promedio por ticket, igual que en Galván). Cuando repongan, cargalo acá.</p>'
+    + (bajos ? '<div style="background:#ffebee;color:#b71c1c;font-weight:700;padding:8px 12px;border-radius:10px;margin-bottom:10px">⚠️ ' + bajos + ' producto' + (bajos>1?'s':'') + ' en el mínimo o por debajo: hay que reponer</div>' : '')
+    + '<input id="papBus" placeholder="Buscar…" oninput="filtrarPap(this.value)" style="width:100%;max-width:320px;padding:9px;border:1px solid #ccc;border-radius:10px;margin-bottom:10px;font-size:15px">';
+  Object.keys(grupos).forEach(function(g){
+    h += '<div style="font-weight:800;margin:12px 0 6px;color:#555">' + (g === 'LIMPIEZA' ? '🧽 Limpieza' : g === 'PAPELERA' ? '🛍️ Papelera' : g) + '</div>';
+    grupos[g].forEach(function(x){
+      var bajo = x.minimo != null && +x.stock <= +x.minimo;
+      var dias = (+x.por_dia > 0 && +x.stock > 0) ? ' · alcanza ~' + Math.floor(+x.stock / +x.por_dia) + ' días' : '';
+      h += '<div class="papItem" data-n="' + String(x.nombre||'').toLowerCase().replace(/"/g,'') + '" style="background:' + (bajo ? '#fff3f3' : '#fff') + ';border:1px solid ' + (bajo ? '#ffcdd2' : '#e0e0e0') + ';border-radius:10px;padding:9px 12px;margin-bottom:6px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+        + '<div style="flex:1;min-width:180px"><b>' + (x.nombre||'') + '</b><div style="font-size:12px;color:#777">mínimo ' + (x.minimo != null ? papNum(x.minimo) : '—') + ' ' + (x.unidad||'') + dias + '</div></div>'
+        + '<div style="font-size:18px;font-weight:800;color:' + (bajo ? '#b71c1c' : '#1b5e20') + ';min-width:90px;text-align:right">' + papNum(x.stock) + ' <span style="font-size:12px;font-weight:400">' + (x.unidad||'') + '</span></div>'
+        + (edita ? '<input type="text" inputmode="decimal" id="pap_' + x.insumo_id + '" placeholder="cant." style="width:70px;padding:7px;border:1px solid #ccc;border-radius:8px;font-size:15px">'
+          + '<button onclick="reponerPap(\'' + x.insumo_id + '\',false)" style="padding:8px 12px;border:0;border-radius:8px;background:#1b5e20;color:#fff;font-weight:700;cursor:pointer">+ Reponer</button>'
+          + '<button onclick="reponerPap(\'' + x.insumo_id + '\',true)" title="Poner el stock exacto que contaste" style="padding:8px 10px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer">Corregir</button>' : '')
+        + '</div>';
+    });
+  });
+  el.innerHTML = h;
+}
+function filtrarPap(q){ q = String(q||'').toLowerCase(); document.querySelectorAll('.papItem').forEach(function(d){ d.style.display = !q || d.getAttribute('data-n').indexOf(q) >= 0 ? 'flex' : 'none'; }); }
+async function reponerPap(id, fijar){
+  var i = document.getElementById('pap_' + id); var q = parseFloat(String(i && i.value || '').replace(',', '.'));
+  if (!(q >= 0) || (!fijar && !(q > 0))) { alert(fijar ? 'Poné cuánto hay (lo que contaste)' : 'Poné cuánto repusiste'); return; }
+  var x = PAP.find(function(p){ return p.insumo_id === id; }) || {};
+  if (fijar && !confirm('¿Dejar ' + (x.nombre||'') + ' en ' + papNum(q) + ' ' + (x.unidad||'') + '?')) return;
+  try { await window.polyRPC('papelera_local_reponer', { p_insumo: id, p_cantidad: q, p_fijar: !!fijar }); await cargarPapelera(); }
+  catch (e) { alert('⚠️ ' + (e.message || e)); }
+}
 </script>
 </body>
 </html>
