@@ -2316,9 +2316,8 @@ async function calcularInicialArrastre(fecha,turno){
     }
     // si el turno anterior se cerró sin contar el Final (todo en 0), no sirve de arrastre: se usa el stock del local
     if(prev && !(prev.items||[]).some(it=>(Number(it.f)||0)>0)) prev=null;
-    // Un solo stock: el Inicial sale SIEMPRE del stock del local (lo que cuenta Micaela), no del Final del control anterior.
-    // Así la apertura coincide siempre con la pestaña Stock y con el cierre real.
-    prev=null;
+    // La apertura es el cierre del turno anterior tal cual. Solo cambia si Micaela corrige el stock
+    // (su conteo ya ajusta el Final del último turno cerrado, así que la apertura lo toma).
     if(prev) (prev.items||[]).forEach(it=>{ map[it.c]=Number(it.f)||0; });
     else {
       // No hay turno anterior cerrado: el inicial sale del stock actual del Salón (el mismo que se ve en la pestaña Stock)
