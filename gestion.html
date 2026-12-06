@@ -484,7 +484,7 @@ async function cargarTodo(){
     sbGet('produccion','fecha=gte.'+sumaDias(hoy(),-60)+'&order=fecha.desc'),sbGet('produccion_mapeo','order=sector,producto'),sbGet('config')]);
   Object.assign(D,{insumos:ins,recetas:rec,proveedores:prov,facturas:fac,cierres:cie,gastos:gas,gastosFijos:gf,pedidos:ped,empleados:emp,fichajes:fic,turnos:tur,tareas:tar,alias:ali,equiv:eq,produccion:pro,mapeo:map,config:Object.fromEntries(cfg.map(c=>[c.clave,c.valor]))});
   D.difCaja=await polyRPC('caja_diferencias').catch(()=>null);
-  try{const [pva,pv]=await Promise.all([sbGet('productos_venta_alias','select=codigo,receta_id&receta_id=not.is.null'),sbGet('productos_venta','select=codigo,nombre,iva')]);D.pvAlias=pva||[];D.pv=pv||[]}catch(e){D.pvAlias=[];D.pv=[]}
+  try{const [pva,pv]=await Promise.all([sbGet('productos_venta_alias','select=codigo,receta_id&receta_id=not.is.null'),sbGet('productos_venta','select=codigo,nombre,iva,precio_may,precio_lpu')]);D.pvAlias=pva||[];D.pv=pv||[]}catch(e){D.pvAlias=[];D.pv=[]}
   indexar();
 }
 
@@ -2916,6 +2916,10 @@ function editarProveedor(id){const p=id?D.proveedores.find(x=>x.id===id):{};
 
 // ================= FINANZAS =================
 let perFin=0,locFin='todo';
+/* Lacroze se mide como si fuera una franquicia: compra a Galván a precio de lista mayorista y paga regalía */
+const FRANQ={local:'lacroze',regalia:5};
+function ratioMay(){const xs=(D.pv||[]).filter(p=>+p.precio_may>0&&+p.precio_lpu>0).map(p=>p.precio_may/p.precio_lpu);return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:0.714}
+function costoMayItems(cier){let v=0,c=0,sin=0;cier.forEach(c0=>(c0.items||[]).forEach(i=>{const t=+i.total||0;v+=t;const p=(D.pv||[]).find(x=>String(x.codigo)===String(i.codigo));if(p&&+p.precio_may>0)c+=(+i.cantidad||0)*(+p.precio_may);else{c+=t*ratioMay();sin+=t}}));return {v,c,sin,pct:v?c/v*100:ratioMay()*100}}
 const enLoc=x=>locFin==='todo'||(x.local||'galvan')===locFin;
 function costoVentaItem(i){const m=recetaDeVenta(i.producto);if(!m)return null;let u=+i.cantidad||0;if(i.unidad==='kg'&&m.peso>0)u=u/m.peso;return {costo:u*costoUnit(m.receta),seccion:m.receta.seccion||'OTROS'}}
 function vFinanzas(){
@@ -2923,10 +2927,12 @@ function vFinanzas(){
   const [a,b]=mesRango(perFin);const nombreMes=new Date(a+'T12:00:00').toLocaleDateString('es-AR',{month:'long',year:'numeric'});
   const cier=CI.filter(c=>{const d=diaLocal(c.fecha);return d>=a&&d<=b});
   const fac=locFin==='lacroze'?[]:D.facturas.filter(f=>f.fecha&&f.fecha>=a&&f.fecha<=b);const gas=D.gastos.filter(g=>g.fecha>=a&&g.fecha<=b&&enLoc(g));
-  const ing=cier.reduce((s,c)=>s+(+c.total||0),0),gF=fac.reduce((s,f)=>s+(+f.total||0),0),gM=gas.reduce((s,g)=>s+(+g.monto||0),0);
+  const esFr=locFin===FRANQ.local,CM=esFr?costoMayItems(cier):null;
+  const ing=cier.reduce((s,c)=>s+(+c.total||0),0),gM=gas.reduce((s,g)=>s+(+g.monto||0),0);
+  const gF=esFr?ing*CM.pct/100:fac.reduce((s,f)=>s+(+f.total||0),0),regM=esFr?ing*FRANQ.regalia/100:0;
   const pc=porCanal(cier);const totCom=Object.entries(pc).reduce((s,[k,v])=>s+comisionDe(k,v),0);
-  const IC=impCfg();const ivaD=ing*IC.iva/(100+IC.iva),ivaC=fac.reduce((s,f)=>s+(+f.impuestos||0),0),ivaN=Math.max(0,ivaD-ivaC),iibbM=(ing-ivaD)*IC.iibb/100;
-  const egr=gF+gM+totCom+ivaN+iibbM,util=ing-egr;const ef=pc['Efectivo']||0,on=ing-ef;
+  const IC=impCfg();const ivaD=ing*IC.iva/(100+IC.iva),ivaC=esFr?gF*IC.iva/(100+IC.iva):fac.reduce((s,f)=>s+(+f.impuestos||0),0),ivaN=Math.max(0,ivaD-ivaC),iibbM=(ing-ivaD)*IC.iibb/100;
+  const egr=gF+gM+totCom+ivaN+iibbM+regM,util=ing-egr;const ef=pc['Efectivo']||0,on=ing-ef;
   const dias=new Set(cier.map(c=>diaLocal(c.fecha))).size;
   // contribución por sección (según productos cargados)
   const sec={};let conItems=0,sinRec=0;cier.forEach(c=>(c.items||[]).forEach(i=>{conItems+=+i.total||0;const x=costoVentaItem(i);const k=x?x.seccion:'Sin receta';sec[k]=sec[k]||{v:0,c:0,n:0};sec[k].v+=+i.total||0;if(x)sec[k].c+=x.costo;else sinRec+=+i.total||0}));
@@ -2958,22 +2964,24 @@ function vFinanzas(){
    <tr><td>− Comisiones de cobro (estimadas)</td><td class="num down">${$$(-totCom)}</td><td class="num muted">${ing?fnum(totCom/ing*100,1)+'%':''}</td></tr>
    <tr><td>− IVA a pagar (débito ${IC.iva}% de las ventas − crédito de facturas ${$$(ivaC)})</td><td class="num down">${$$(-ivaN)}</td><td class="num muted">${ing?fnum(ivaN/ing*100,1)+'%':''}</td></tr>
    <tr><td>− Ingresos Brutos (${IC.iibb}% sobre la venta sin IVA)</td><td class="num down">${$$(-iibbM)}</td><td class="num muted">${ing?fnum(iibbM/ing*100,1)+'%':''}</td></tr>
-   <tr><td>− Compras a proveedores (facturas del mes)</td><td class="num down">${$$(-gF)}</td><td class="num muted">${ing?fnum(gF/ing*100,1)+'%':''}</td></tr>
+   ${esFr?`<tr><td>− Regalía de franquicia (${FRANQ.regalia}% de la venta)</td><td class="num down">${$$(-regM)}</td><td class="num muted">${ing?fnum(regM/ing*100,1)+'%':''}</td></tr>`:''}
+   <tr><td>− ${esFr?'Mercadería comprada a Galván (a precio de lista mayorista)':'Compras a proveedores (facturas del mes)'}</td><td class="num down">${$$(-gF)}</td><td class="num muted">${ing?fnum(gF/ing*100,1)+'%':''}</td></tr>
    <tr><td>− Otros gastos (sueldos, servicios, fijos pagados)</td><td class="num down">${$$(-gM)}</td><td class="num muted">${ing?fnum(gM/ing*100,1)+'%':''}</td></tr>
    <tr><td><b>= Resultado</b></td><td class="num"><b>${$$(util)}</b></td><td class="num"><b>${ing?fnum(util/ing*100,1)+'%':''}</b></td></tr></table>
    <p class="muted">Ojo: las facturas cuentan el mes en que se compró, aunque la mercadería se use después. Si no cargás sueldos y gastos fijos, el resultado va a aparecer más alto de lo real.</p></div>
   ${(()=>{const F=fijosMensuales();const conRec=Object.entries(sec).filter(([k])=>k!=='Sin receta').reduce((a,[k,v])=>({v:a.v+v.v,c:a.c+v.c}),{v:0,c:0});
-    const mpReal=conRec.v>0?conRec.c/conRec.v*100:null;const cobert=conItems?conRec.v/conItems*100:0;const mp=mpReal!=null?mpReal:+IC.mp;
-    const com=ing?totCom/ing*100:0;const ivaPct=IC.iva/(100+IC.iva)*100;const ivaNeto=ivaPct*(1-mp/100);const iibbPct=(100-ivaPct)*IC.iibb/100;
-    const mc=100-mp-ivaNeto-iibbPct-com;const pe=mc>0?F/(mc/100):0;const peDia=pe/30;
+    const mpReal=conRec.v>0?conRec.c/conRec.v*100:null;const cobert=conItems?conRec.v/conItems*100:0;const mp=esFr?CM.pct:(mpReal!=null?mpReal:+IC.mp);
+    const com=ing?totCom/ing*100:(esFr?5:0);const reg=esFr?FRANQ.regalia:0;const ivaPct=IC.iva/(100+IC.iva)*100;const ivaNeto=ivaPct*(1-mp/100);const iibbPct=(100-ivaPct)*IC.iibb/100;
+    const mc=100-mp-ivaNeto-iibbPct-com-reg;const pe=mc>0?F/(mc/100):0;const peDia=pe/30;
     const ritmo=dias?ing/dias*30:0;const ok=ritmo>=pe;
-    return `<div class="card" style="margin-top:12px"><h3>⚖️ Punto de equilibrio</h3>
+    return `<div class="card" style="margin-top:12px"><h3>⚖️ Punto de equilibrio${esFr?' <span class="muted">· Lacroze medido como franquicia</span>':''}</h3>
     <table><tr><td>Gastos fijos por mes (sueldos + servicios, ver 📌)</td><td class="num"><b>${$$(F)}</b></td></tr>
     <tr><td>De cada $100 que vendés se van:</td><td></td></tr>
-    <tr><td style="padding-left:18px">Materia prima ${mpReal!=null?'<span class="muted">(costo de receta de cada producto vendido · '+fnum(cobert,0)+'% de la venta tiene receta)</span>':'<span class="muted">(estimado, cambialo en ⚙️)</span>'}</td><td class="num">${fnum(mp,1)}</td></tr>
+    <tr><td style="padding-left:18px">${esFr?'Mercadería comprada a Galván <span class="muted">(precio de lista mayorista'+(CM.v?'':', estimado: no hay ventas todavía')+')</span>':'Materia prima '+(mpReal!=null?'<span class="muted">(costo de receta de cada producto vendido · '+fnum(cobert,0)+'% de la venta tiene receta)</span>':'<span class="muted">(estimado, cambialo en ⚙️)</span>')}</td><td class="num">${fnum(mp,1)}</td></tr>
+    ${esFr?`<tr><td style="padding-left:18px">Regalía de franquicia</td><td class="num">${fnum(reg,1)}</td></tr>`:''}
     <tr><td style="padding-left:18px">IVA neto (21% menos el IVA de las compras)</td><td class="num">${fnum(ivaNeto,1)}</td></tr>
     <tr><td style="padding-left:18px">Ingresos Brutos</td><td class="num">${fnum(iibbPct,1)}</td></tr>
-    <tr><td style="padding-left:18px">Comisiones de cobro ${ing?'':'<span class="muted">(sin ventas este mes)</span>'}</td><td class="num">${fnum(com,1)}</td></tr>
+    <tr><td style="padding-left:18px">Comisiones de cobro ${ing?'':(esFr?'<span class="muted">(estimado 5%)</span>':'<span class="muted">(sin ventas este mes)</span>')}</td><td class="num">${fnum(com,1)}</td></tr>
     <tr><td><b>Te quedan para pagar los fijos</b></td><td class="num"><b>$${fnum(mc,1)}</b></td></tr>
     <tr style="background:#FFF8E1"><td><b>Tenés que vender por mes</b></td><td class="num"><b>${$$(pe)}</b></td></tr>
     <tr style="background:#FFF8E1"><td><b>…o por día (30 días)</b></td><td class="num"><b>${$$(peDia)}</b></td></tr>
