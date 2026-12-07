@@ -18,6 +18,15 @@
     s = s.replace(/\.(?=\d{3}(?!\d))/g, '').replace(',', '.');
     return parseFloat(s);
   }
+  // Lo que se escribe en "Quiero hacer": el navegador ya lo entrega con punto decimal ("1,200" → "1.200"),
+  // así que acá el punto NUNCA es separador de miles (antes "1,200 kg" se leía como 1200 kg).
+  function numIn(el) {
+    if (!el) return 0;
+    var v = el.valueAsNumber;
+    if (typeof v === 'number' && isFinite(v)) return v;
+    var n = parseFloat(String(el.value || '').trim().replace(',', '.'));
+    return isFinite(n) ? n : 0;
+  }
   function txt(ing) { return typeof ing === 'string' ? ing : (ing && (ing.texto || ing.text || ing.nombre)) || ''; }
 
   // "2800g harina" · "1,5 kg azúcar" · "3 huevos" · "2 cdas de miel" · "harina 500g" · "Ralladura de limón"
@@ -107,7 +116,7 @@
   window.calcRecetaUpd = function (id) {
     var E = EST[id]; if (!E) return;
     var o = E.ops[+document.getElementById(id + '_o').value];
-    var q = num(document.getElementById(id + '_q').value || '0') || 0;
+    var q = numIn(document.getElementById(id + '_q'));
     var f = o.k === 'tanda' ? q : (o.k === 'u' ? q / o.base : q * 1000 / o.base);
     var rinde = o.k === 'tanda' ? '' : ' · la receta base rinde ' + (o.k === 'u' ? fmtN(o.base, 1) + ' ' + o.etq : fmtN(o.base / 1000, 2) + ' ' + o.etq);
     document.getElementById(id + '_f').textContent = 'Multiplicás la receta × ' + fmtN(f, 2) + rinde;
@@ -134,7 +143,7 @@
   window.calcRecetaOkBtn = function (id) {
     var E = EST[id]; if (!E || typeof window.calcRecetaOk !== 'function') return;
     var o = E.ops[+document.getElementById(id + '_o').value];
-    var q = num(document.getElementById(id + '_q').value || '0') || 0;
+    var q = numIn(document.getElementById(id + '_q'));
     var f = o.k === 'tanda' ? q : (o.k === 'u' ? q / o.base : q * 1000 / o.base);
     if (!(f > 0)) { alert('Poné cuánto vas a hacer en la calculadora.'); return; }
     window.calcRecetaOk({ factor: Math.round(f * 1000) / 1000, cantidad: q, tipo: o.k, etiqueta: o.etq });
