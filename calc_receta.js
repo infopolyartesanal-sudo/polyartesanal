@@ -92,6 +92,7 @@
       ops.map(function (o, i) { return '<option value="' + i + '">' + esc(o.etq) + '</option>'; }).join('') + '</select></div>' +
       '<div id="' + id + '_f" style="font-size:12px;color:#777;margin-bottom:8px"></div>' +
       '<div id="' + id + '_l"></div>' +
+      (typeof window.calcRecetaOk === 'function' ? '<button type="button" onclick="calcRecetaOkBtn(\'' + id + '\')" style="width:100%;margin-top:12px;padding:13px;border:0;border-radius:10px;background:#16a34a;color:#fff;font-size:15px;font-weight:800;cursor:pointer">✅ Hice esto: registrar la producción</button>' : '') +
       '<div style="font-size:11px;color:#999;margin-top:8px">Se calcula con lo que dice "Rinde" en la receta' + (r.rendimiento ? ' (' + esc(r.rendimiento) + ')' : '') + '. Si el rinde es en crudo y lo que querés es cocido, sumale la merma del horno.</div>' +
       '</div></details>';
   };
@@ -127,6 +128,16 @@
         '<span>' + (k + 1) + '. ' + esc(g.n) + '</span><span style="font-weight:600">' + (tot ? (tot >= 1000 ? fmtN(tot / 1000, 2) + ' kg' : fmtN(tot, 0) + ' g') : '') + '</span></div>' +
         g.ps.map(fila).join('');
     }).join('');
+  };
+
+  // Botón "Hice esto": le pasa a la pantalla del sector cuántas veces se multiplicó la receta
+  window.calcRecetaOkBtn = function (id) {
+    var E = EST[id]; if (!E || typeof window.calcRecetaOk !== 'function') return;
+    var o = E.ops[+document.getElementById(id + '_o').value];
+    var q = num(document.getElementById(id + '_q').value || '0') || 0;
+    var f = o.k === 'tanda' ? q : (o.k === 'u' ? q / o.base : q * 1000 / o.base);
+    if (!(f > 0)) { alert('Poné cuánto vas a hacer en la calculadora.'); return; }
+    window.calcRecetaOk({ factor: Math.round(f * 1000) / 1000, cantidad: q, tipo: o.k, etiqueta: o.etq });
   };
 
   // Calcula apenas se abre el desplegable

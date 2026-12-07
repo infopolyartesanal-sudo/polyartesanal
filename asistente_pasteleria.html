@@ -2594,6 +2594,18 @@ adjustStock = async function(name, dep, delta) {
   var st = document.createElement('style');
   st.textContent = 'body.no-admin #add-recipe-btn, body.no-admin .add-recipe-btn, body.no-admin .recipe-action-btn { display: none !important; }';
   document.head.appendChild(st);
+  // Las recetas no se pueden copiar ni imprimir desde los sectores (solo Poly, desde Gestión)
+  var st2 = document.createElement('style');
+  st2.textContent = 'body.no-admin { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } body.no-admin input, body.no-admin textarea, body.no-admin select { -webkit-user-select: text; user-select: text; } @media print { body.no-admin > * { display: none !important; } }';
+  document.head.appendChild(st2);
+  ['copy', 'cut', 'contextmenu'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var t = e.target; if (!esAdmin() && !(t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) e.preventDefault();
+    }, true);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!esAdmin() && (e.ctrlKey || e.metaKey) && /^[ps]$/i.test(e.key)) { e.preventDefault(); }
+  }, true);
   function aplicar() { if (document.body) document.body.classList.toggle('no-admin', !esAdmin()); }
   ['openAddRecipe', 'openEditRecipe', 'deleteRecipe', 'saveRecipe'].forEach(function (n) {
     var f = window[n];
@@ -2676,7 +2688,7 @@ window.polyEtiquetas = function (p, its) {
     }).join('') + '</div>';
 };
 </script>
-<script src="calc_receta.js?v=2"></script>
+<script src="calc_receta.js?v=3"></script>
 <script src="recetas_gestion.js?v=3"></script>
 <script src="registro_sector.js?v=1"></script>
 <script>window.addEventListener('load', function () { if (window.registroSector) registroSector({ sector:'pasteleria', panel:'log-panel', tab:'log', tablas:['pasteleria_stock'] }); });</script>

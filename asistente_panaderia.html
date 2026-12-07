@@ -1598,17 +1598,36 @@ function completeRecipeStock() {
   setTimeout(() => btn.style.transform = '', 200);
 }
 
+// Calculadora de la receta → "Hice esto": registra lo producido con la receta multiplicada (una sola carga, no 6)
+window.calcRecetaOk = function (o) {
+  if (!currentRecipe || !o || !(o.factor > 0)) return;
+  const prodId = RECIPE_TO_PROD[currentRecipe.name];
+  if (prodId) {
+    const cat = PROD_CATALOG.find(c => c.id === prodId) || {};
+    const un = cat.unidad || 'u';
+    let uds = null;
+    if (o.tipo === 'u' && un !== 'kg') uds = o.cantidad;
+    else if ((o.tipo === 'peso' || o.tipo === 'masa') && un === 'kg') uds = o.cantidad;
+    abrirTanda(prodId, { t: o.factor, uds: uds });
+  } else {
+    abrirSalidaReceta(currentRecipe.name, currentRecipe.rendimiento || '', o.factor, o.tipo === 'u' ? o.cantidad : null);
+  }
+};
+
 let _ultSalida = null;
-function abrirSalidaReceta(nombre, rinde) {
+function abrirSalidaReceta(nombre, rinde, factor, cantSug) {
+  factor = factor > 0 ? factor : 1;
   let dest = 'salon';
   const ov = document.createElement('div');
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center;font-family:system-ui,sans-serif';
   const btn = (on) => 'flex:1;padding:12px 4px;border-radius:10px;border:2px solid ' + (on ? '#534AB7' : '#ddd') + ';background:' + (on ? '#534AB7' : '#fff') + ';color:' + (on ? '#fff' : '#333') + ';font-weight:700;font-size:13px;cursor:pointer';
   const pintar = () => {
-    const v = ov.querySelector('#salCant') ? ov.querySelector('#salCant').value : String(parseFloat(rinde) || '').replace('.', ',');
+    const base = cantSug > 0 ? cantSug : (parseFloat(rinde) > 0 ? Math.round(parseFloat(rinde) * factor * 1000) / 1000 : '');
+    const v = ov.querySelector('#salCant') ? ov.querySelector('#salCant').value : String(base).replace('.', ',');
     const kg = ov.querySelector('#salKg') ? ov.querySelector('#salKg').checked : false;
     ov.innerHTML = '<div style="background:#fff;color:#1a1a1a;width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:18px 16px 22px">'
       + '<div style="font-size:18px;font-weight:800;margin-bottom:10px">🏭 ' + nombre + '</div>'
+      + (factor !== 1 ? '<div style="font-size:13px;color:#14532d;background:#DCFCE7;border-radius:8px;padding:8px 10px;margin-bottom:12px">🧮 Desde la calculadora: <b>receta × ' + String(factor).replace('.', ',') + '</b>. Se descuenta la materia prima de eso.</div>' : '')
       + '<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">¿Cuánto salió?</div>'
       + '<input id="salCant" inputmode="decimal" autocomplete="off" value="' + v + '" placeholder="ej: 12" style="width:100%;box-sizing:border-box;padding:14px;font-size:22px;font-weight:700;text-align:center;border:2px solid #534AB7;border-radius:12px;margin-bottom:6px">'
       + '<label style="font-size:13px;display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="checkbox" id="salKg"' + (kg ? ' checked' : '') + '> Son kilos (no unidades)</label>'
@@ -1640,7 +1659,7 @@ function abrirSalidaReceta(nombre, rinde) {
         await rpcStock('stock_freezer_pan_ajustar', { p_id: pid, p_nombre: nombre, p_delta_total: q, p_delta_sub: {}, p_motivo: 'panaderia', p_usuario: usrStock() });
       }
     } catch (e) { alert('⚠️ No se pudo guardar a dónde fue: ' + (e.message || e) + '. Probá de nuevo o avisale a Poly.'); return; }
-    registrarProduccion('panaderia', nombre, 1, q, null, false);
+    registrarProduccion('panaderia', nombre, factor, q, null, false);
     addToLog('🏭 ' + nombre + ' → ' + String(q).replace('.', ',') + (kg ? ' kg' : ' u') + ' a ' + (dest === 'salon' ? 'Para el local' : dest === 'camara' ? 'cámara' : 'freezer'), 'receta');
     try { syncStockDesdeBase(); } catch (e) {}
   };
@@ -2202,11 +2221,14 @@ function sumarUnidadesDeposito(id, uds) {
 // ── Registrar tanda: se elige tamaño, cuánto salió de verdad y a dónde va (freezer, cámara o directo al Salón) ──
 async function addTanda(id) { abrirTanda(id); }
 function numDec(v) { let s = String(v == null ? '' : v).trim().replace(/\s/g, ''); if (!s) return NaN; if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.'); return Number(s); }
-function abrirTanda(id) {
+function abrirTanda(id, preset) {
   const cat = PROD_CATALOG.find(c => c.id === id); if (!cat) return;
   const rinde = cat.rendimiento > 0 ? cat.rendimiento : 0, un = cat.unidad || 'u';
-  let t = getTamanoTanda(id), dest = getProdDestino(id), tocado = false;
-  const ov = document.createElement('div'); ov.id = 'tandaOv';
+  // preset = viene de la calculadora: { t: veces la receta, uds: cuánto sale }
+  let t = preset ? preset.t : getTamanoTanda(id), dest = getProdDestino(id), tocado = !!(preset && preset.uds > 0);
+  const ov = document.createElement('div');
+  if (tocado) ov._v = String(Math.round(preset.uds * 1000) / 1000).replace('.', ',');
+  ov.id = 'tandaOv';
   ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center;font-family:system-ui,sans-serif';
   const btn = (on) => 'flex:1;padding:12px 6px;border-radius:10px;border:2px solid ' + (on ? '#534AB7' : '#ddd') + ';background:' + (on ? '#534AB7' : '#fff') + ';color:' + (on ? '#fff' : '#333') + ';font-weight:700;font-size:14px;cursor:pointer';
   const pintar = () => {
@@ -2215,6 +2237,7 @@ function abrirTanda(id) {
     ov.innerHTML = '<div style="background:#fff;color:#1a1a1a;width:100%;max-width:480px;border-radius:18px 18px 0 0;padding:18px 16px 22px;box-shadow:0 -6px 30px rgba(0,0,0,.25)">'
       + '<div style="font-size:18px;font-weight:800;margin-bottom:2px">🏭 ' + cat.nombre + '</div>'
       + '<div style="font-size:12px;color:#777;margin-bottom:12px">' + (rinde ? 'Una tanda rinde ' + String(rinde).replace('.', ',') + ' ' + un : 'Poné cuánto salió') + '</div>'
+      + (preset && t === preset.t ? '<div style="font-size:13px;color:#14532d;background:#DCFCE7;border-radius:8px;padding:8px 10px;margin-bottom:12px">🧮 Desde la calculadora: <b>receta × ' + String(t).replace('.', ',') + '</b>. Se descuenta la materia prima de eso.</div>' : '')
       + '<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">¿Qué hiciste?</div><div style="display:flex;gap:8px;margin-bottom:12px">'
       + '<button data-t="1" style="' + btn(t === 1) + '">Tanda completa</button><button data-t="0.5" style="' + btn(t === 0.5) + '">½ tanda</button><button data-t="q" style="' + btn(q) + '">Un poco</button></div>'
       + (q ? '<div style="font-size:12px;color:#5b4a00;background:#FFF6D6;border-radius:8px;padding:8px 10px;margin:-4px 0 12px">Para cuando hacés solo un poquito (por ejemplo, de urgencia para el local): poné cuánto hiciste y se descuenta solo la materia prima de esa cantidad.</div>' : '')
@@ -2248,7 +2271,7 @@ function abrirTanda(id) {
     }
     if (rinde && uds > rinde * t * 3 && !confirm('¿Seguro que salieron ' + String(uds).replace('.', ',') + ' ' + un + '? Normalmente rinde ' + String(rinde * t).replace('.', ',') + '.')) return;
     ov.remove();
-    if (getTamanoTanda(id) !== t) { getProdItem(id).tamano = t; }
+    if (!preset && getTamanoTanda(id) !== t) { getProdItem(id).tamano = t; }
     if (dest !== 'fermentar' && getProdDestino(id) !== dest) setProdDestino(id, dest);
     await registrarTanda(id, t, Math.round(uds * 1000) / 1000, dest);
   };
@@ -3664,6 +3687,18 @@ async function descontarDelFreezer(nombreProducto, cantidad) {
   var st = document.createElement('style');
   st.textContent = 'body.no-admin #add-recipe-btn, body.no-admin .add-recipe-btn, body.no-admin .recipe-action-btn { display: none !important; }';
   document.head.appendChild(st);
+  // Las recetas no se pueden copiar ni imprimir desde los sectores (solo Poly, desde Gestión)
+  var st2 = document.createElement('style');
+  st2.textContent = 'body.no-admin { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } body.no-admin input, body.no-admin textarea, body.no-admin select { -webkit-user-select: text; user-select: text; } @media print { body.no-admin > * { display: none !important; } }';
+  document.head.appendChild(st2);
+  ['copy', 'cut', 'contextmenu'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      var t = e.target; if (!esAdmin() && !(t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) e.preventDefault();
+    }, true);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!esAdmin() && (e.ctrlKey || e.metaKey) && /^[ps]$/i.test(e.key)) { e.preventDefault(); }
+  }, true);
   function aplicar() { if (document.body) document.body.classList.toggle('no-admin', !esAdmin()); }
   ['openAddRecipe', 'openEditRecipe', 'deleteRecipe', 'saveRecipe'].forEach(function (n) {
     var f = window[n];
@@ -3747,7 +3782,7 @@ window.polyEtiquetas = function (p, its) {
     }).join('') + '</div>';
 };
 </script>
-<script src="calc_receta.js?v=2"></script>
+<script src="calc_receta.js?v=3"></script>
 <script src="fermentando.js?v=9"></script>
 <script src="aviso_amasar.js?v=2"></script>
 <script src="recordatorio_tandas.js?v=1"></script>
