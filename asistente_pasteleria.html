@@ -1577,8 +1577,10 @@ function addTimerFromRecipe() {
 }
 
 // ── COMPLETE RECIPE → DEPOSIT MODAL ───────────────
+let depFactor = 1; // veces la receta (1 = tanda normal; desde la calculadora puede ser 6, 2,5…)
 function completeRecipe() {
   if (!currentRecipe) return;
+  depFactor = 1;
   document.getElementById('dep-rendimiento-label').textContent = 'Rendimiento: ' + (currentRecipe.rendimiento || '—') + ' · Destino sugerido: ' + depLabel(currentRecipe.deposito || 'local');
   ['dep-local','dep-heladera','dep-freezer','dep-estante'].forEach(id => document.getElementById(id).value = 0);
   setDepModo('t');
@@ -1601,7 +1603,16 @@ function updateDepTotal() {
   document.getElementById('dep-total-val').textContent = Math.round(t * 1000) / 1000;
 }
 
-function closeDepModal() { document.getElementById('deposito-modal-overlay').classList.remove('open'); }
+function closeDepModal() { depFactor = 1; document.getElementById('deposito-modal-overlay').classList.remove('open'); }
+// Calculadora de la receta → "Hice esto": una sola carga con la receta multiplicada
+window.calcRecetaOk = function (o) {
+  if (!currentRecipe || !o || !(o.factor > 0)) return;
+  completeRecipe();
+  depFactor = o.factor;
+  const dep = ['local', 'heladera', 'freezer', 'estante'].indexOf(currentRecipe.deposito) >= 0 ? currentRecipe.deposito : 'local';
+  if (o.tipo === 'u' && o.cantidad > 0) { document.getElementById('dep-' + dep).value = o.cantidad; updateDepTotal(); }
+  document.getElementById('dep-rendimiento-label').textContent = '🧮 Desde la calculadora: receta × ' + String(o.factor).replace('.', ',') + ' (se descuenta la materia prima de eso) · ' + document.getElementById('dep-rendimiento-label').textContent;
+};
 
 function confirmDeposito() {
   if (!currentRecipe) return;
@@ -1618,7 +1629,8 @@ function confirmDeposito() {
   saveStock();
 
   // Descontar la materia prima de esta tanda del depósito
-  registrarProduccion('pasteleria', currentRecipe.name, 1, (local + heladera + freezer + estante) || null, null, porCantidad);
+  registrarProduccion('pasteleria', currentRecipe.name, porCantidad ? 1 : depFactor, (local + heladera + freezer + estante) || null, null, porCantidad);
+  depFactor = 1;
 
   // Lo que va a "🏪 Para el local (Madrugada)" se despacha al Salón como pendiente de confirmar
   if (local > 0) {
