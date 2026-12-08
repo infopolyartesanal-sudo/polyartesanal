@@ -832,7 +832,7 @@ const PRODUCTOS_LOCAL = [
   { id:'budin_carrot', nombre:'Budín carrot (400g)', unidad:'u', sector:'pasteleria', minLocal:4, paso:1 },
   { id:'budin_manzana', nombre:'Budín manzana y canela (400g)', unidad:'u', sector:'pasteleria', minLocal:4, paso:1 },
   { id:'budin_ingles', nombre:'Budín inglés variados (400g)', unidad:'u', sector:'pasteleria', minLocal:6, paso:1 },
-  { id:'torta_poly', nombre:'Torta Poly (porción)', unidad:'u', sector:'pasteleria', minLocal:4, paso:1 },
+  // Torta Poly es una sola: se vende y se cuenta como "budin poly porcion" (pv:78). No volver a agregar 'torta_poly'.
   { id:'alfajor_maicena_ch', nombre:'Alfajor maicena chico', unidad:'u', sector:'pasteleria', minLocal:10, paso:1 },
   { id:'alfajor_maicena_gr', nombre:'Alfajor maicena grande', unidad:'u', sector:'pasteleria', minLocal:4, paso:1 },
   { id:'alfajor_chocolate', nombre:'Alfajor de chocolate', unidad:'u', sector:'pasteleria', minLocal:6, paso:1 },
@@ -885,7 +885,6 @@ function initStock() {
   // Junta duplicados viejos hacia el producto correcto (se auto-arregla una vez)
   var MIGR_DUP = {
     'cocina_canastita_calabaza':'canastita_calabaza',
-    'pasteleria_torta_poly':'torta_poly',
     'cocina_sandwich_de_miga_jamón_y_queso_(blanco)':'sandwich_jyq'
   };
   var migrado = false;

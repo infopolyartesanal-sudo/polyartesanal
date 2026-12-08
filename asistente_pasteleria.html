@@ -2668,7 +2668,7 @@ adjustStock = async function(name, dep, delta) {
         nuevas.forEach(function (r, k) {
           if (recipes.some(function (x) { return nrm(x.name) === nrm(r.nombre); })) return;
           recipes.push({ id: base + k, name: r.nombre, ingredients: (r.ingredientes || []).map(linea), steps: r.pasos || [],
-            cookTime: null, rendimiento: (+r.unidades_tanda > 0) ? (+r.unidades_tanda) + ' ' + (r.unidad_venta || 'u') + ' por tanda' : '', deposito: 'local', _gestion: true });
+            cookTime: null, rendimiento: (+r.unidades_tanda > 0) ? (+r.unidades_tanda) + ' ' + (r.unidad_venta || 'u') + ' por tanda' : '', deposito: 'local', _gestion: true, gestion: true });  // de Gestión: nunca se copian a la tabla del sector
         });
         if (typeof renderRecipes === 'function') renderRecipes();
       }
