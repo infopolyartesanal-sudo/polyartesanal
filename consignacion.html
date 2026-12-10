@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mercadería en consignación · Poly Artesanal</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#F6F3EA;color:#1f2a22;min-height:100vh}
+  header{background:#0f3a20;color:#fff;padding:14px 16px 0}
+  header .top{display:flex;align-items:center;gap:10px;max-width:900px;margin:0 auto}
+  header h1{margin:0;font-size:19px;flex:1;line-height:1.2}
+  header h1 small{display:block;font-size:12.5px;font-weight:500;color:#d9c88f;margin-top:2px}
+  header button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:9px;padding:7px 10px;font-size:13px;cursor:pointer}
+  nav{display:flex;gap:2px;max-width:900px;margin:12px auto 0;overflow-x:auto}
+  nav a{color:#cfe3d5;text-decoration:none;padding:10px 14px;font-weight:700;font-size:14.5px;border-radius:10px 10px 0 0;white-space:nowrap;cursor:pointer}
+  nav a.on{background:#F6F3EA;color:#0f3a20}
+  main{max-width:900px;margin:0 auto;padding:16px}
+  .card{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 6px rgba(0,0,0,.07);margin-bottom:14px}
+  .card h3{margin:0 0 10px;font-size:16px}
+  .muted{color:#6b756e;font-size:13px}
+  .resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+  .kpi{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 6px rgba(0,0,0,.07)}
+  .kpi b{display:block;font-size:22px;color:#0f3a20;margin-top:2px}
+  .kpi span{font-size:12.5px;color:#6b756e}
+  .prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+  .prod{background:#fff;border-radius:14px;padding:14px;box-shadow:0 1px 6px rgba(0,0,0,.07);border-left:6px solid #2e9e5b}
+  .prod.bajo{border-left-color:#e0a100}.prod.cero{border-left-color:#c62828}.prod.inactivo{opacity:.55}
+  .prod .n{font-weight:800;font-size:15px}
+  .prod .st{font-size:30px;font-weight:800;margin:6px 0 2px;color:#0f3a20}
+  .prod .st small{font-size:14px;font-weight:600;color:#6b756e}
+  .prod .det{font-size:13px;color:#4c5850;line-height:1.5}
+  .chip{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;margin-top:6px}
+  .c-rep{background:#fff3cd;color:#8a5a00}.c-cero{background:#fde2e1;color:#a11a1a}.c-pend{background:#e6e1fb;color:#4a2ea6}
+  .c-ok{background:#dff3e5;color:#1d6b3a}.c-no{background:#fde2e1;color:#a11a1a}.c-gris{background:#eceeed;color:#555}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #eee;vertical-align:top}
+  th{font-size:12.5px;color:#6b756e;font-weight:700}
+  td.num,th.num{text-align:right;white-space:nowrap}
+  .dia{font-weight:800;font-size:14px;margin:14px 0 4px;color:#0f3a20}
+  input,select,textarea{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #cfd6d1;border-radius:10px;width:100%;background:#fff}
+  label{font-size:13px;font-weight:700;color:#4c5850;display:block;margin:10px 0 4px}
+  .btn{background:#0f3a20;color:#fff;border:none;border-radius:11px;padding:12px 18px;font-size:15.5px;font-weight:800;cursor:pointer}
+  .btn.sec{background:#fff;color:#0f3a20;border:1.5px solid #0f3a20}
+  .btn.peq{padding:7px 11px;font-size:13px}
+  .btn:disabled{opacity:.55;cursor:default}
+  .fila-ent{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #f0f0f0}
+  .fila-ent .nm{font-weight:700;font-size:14.5px}
+  .fila-ent .nm small{display:block;font-weight:500;color:#6b756e;font-size:12.5px}
+  .ent{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #f0f0f0}
+  .ent .q{font-weight:800;min-width:64px;text-align:right}
+  #login{max-width:380px;margin:40px auto}
+  #toast{position:fixed;left:12px;right:12px;bottom:16px;max-width:460px;margin:0 auto;padding:14px;border-radius:12px;font-size:15px;font-weight:700;text-align:center;display:none;z-index:9;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.3)}
+  .vacio{text-align:center;color:#8a948d;padding:26px 10px}
+  .tabs2{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .tabs2 button{border:1.5px solid #0f3a20;background:#fff;color:#0f3a20;border-radius:20px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer}
+  .tabs2 button.on{background:#0f3a20;color:#fff}
+  details summary{cursor:pointer;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1 id="tit">Poly Artesanal<small>Mercadería en consignación</small></h1><button id="bSalir" style="display:none" onclick="salir()">Salir</button></div>
+  <nav id="nav" style="display:none">
+    <a data-v="stock" class="on">📦 Stock</a><a data-v="ventas">🧾 Ventas</a><a data-v="entregas">🚚 Entregas</a><a data-v="rendiciones">💵 Rendiciones</a>
+  </nav>
+</header>
+<main id="app"><div class="vacio">Cargando…</div></main>
+<div id="toast"></div>
+<script>
+const SB_URL='https://sinoeoaktirnscdpbvdc.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpbm9lb2FrdGlybnNjZHBidmRjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODAxOTUyNDQsImV4cCI6MjA5NTc3MTI0NH0.4EekjV0KUzr2I_YfikOGZwuvsP_fxlxcg9z2_pU0dvg';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=(n,d=3)=>new Intl.NumberFormat('es-AR',{maximumFractionDigits:d}).format(+n||0);
+const plata=n=>'$ '+Math.round(+n||0).toLocaleString('es-AR');
+const cant=(q,u)=>u==='kg'?num(q)+' kg':num(q,2)+' u';
+const fecha=d=>new Date(d).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'America/Argentina/Buenos_Aires'});
+const fh=d=>new Date(d).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Argentina/Buenos_Aires'});
+const diaLargo=ymd=>new Date(ymd+'T12:00:00').toLocaleDateString('es-AR',{weekday:'long',day:'numeric',month:'long'});
+const LOCALES={lacroze:'Lacroze (Av. Federico Lacroze 3078)',galvan:'Galván (Galván 3512)'};
+let TK=null,P=null,VISTA='stock',DIAS=7,CARGA={};
+try{TK=localStorage.getItem('consig_token')}catch(e){}
+
+function toast(t,ok=true){const m=$('#toast');m.textContent=t;m.style.background=ok?'#1d6b3a':'#b71c1c';m.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(()=>m.style.display='none',ok?3500:7000)}
+async function rpc(fn,body){
+  const r=await fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const m=(j&&j.message)||'No se pudo conectar';if(m==='SESION'){fuera();throw new Error('Tu sesión venció: volvé a entrar')}throw new Error(m)}
+  return j}
+
+function fuera(){TK=null;try{localStorage.removeItem('consig_token')}catch(e){}P=null;login()}
+async function salir(){if(TK)rpc('consig_salir',{p_token:TK}).catch(()=>{});fuera()}
+
+function login(){
+  $('#nav').style.display='none';$('#bSalir').style.display='none';$('#tit').innerHTML='Poly Artesanal<small>Mercadería en consignación</small>';
+  $('#app').innerHTML=`<div id="login" class="card"><h3>Ingresar</h3><p class="muted">Acceso para proveedores con mercadería en consignación en Poly Artesanal.</p>
+    <label>Usuario</label><input id="lU" autocapitalize="none" autocomplete="username">
+    <label>Clave</label><input id="lC" type="password" autocomplete="current-password">
+    <button class="btn" id="lB" style="width:100%;margin-top:14px">Entrar</button></div>`;
+  const go=async()=>{const b=$('#lB');b.disabled=true;b.textContent='Entrando…';
+    try{const r=await rpc('consig_login',{p_usuario:$('#lU').value,p_clave:$('#lC').value});
+      if(!r||!r.ok){toast('Usuario o clave incorrectos',false);b.disabled=false;b.textContent='Entrar';return}
+      TK=r.token;try{localStorage.setItem('consig_token',TK)}catch(e){}await cargar()}
+    catch(e){toast(e.message,false);b.disabled=false;b.textContent='Entrar'}};
+  $('#lB').onclick=go;$('#lC').onkeydown=e=>{if(e.key==='Enter')go()};$('#lU').focus()}
+
+async function cargar(silencio){
+  try{P=await rpc('consig_panel',{p_token:TK})}catch(e){if(TK&&!silencio)$('#app').innerHTML='<div class="card">⚠️ '+esc(e.message)+'</div>';return}
+  $('#nav').style.display='flex';$('#bSalir').style.display='';
+  $('#tit').innerHTML=esc(P.consignante.nombre)+'<small>en Poly Artesanal · '+esc(LOCALES[P.consignante.local]||P.consignante.local)+'</small>';
+  pintar()}
+
+function pintar(){document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===VISTA));
+  ({stock:vStock,ventas:vVentas,entregas:vEntregas,rendiciones:vRendiciones})[VISTA]()}
+document.querySelectorAll('nav a').forEach(a=>a.onclick=()=>{VISTA=a.dataset.v;pintar();window.scrollTo(0,0)});
+
+const actualizado=()=>`<p class="muted" style="text-align:right;margin:0 0 8px">En vivo · actualizado ${new Date().toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})} <button class="btn sec peq" onclick="cargar()">🔄</button></p>`;
+const aRendir=()=>P.productos.reduce((s,p)=>s+(+p.vendido||0)*(+p.costo||0),0);
+const hayCosto=()=>P.productos.some(p=>+p.costo>0);
+
+function vStock(){
+  const act=P.productos.filter(p=>p.activo),rep=act.filter(p=>(+p.stock||0)<=0||(p.min!=null&&+p.stock<=+p.min));
+  const pend=P.entregas.filter(e=>e.estado==='despachado').length;
+  $('#app').innerHTML=actualizado()+`<div class="resumen">
+    <div class="kpi"><span>Productos con stock</span><b>${act.filter(p=>+p.stock>0).length} de ${act.length}</b></div>
+    ${hayCosto()?`<div class="kpi"><span>A rendir hasta hoy</span><b>${plata(aRendir())}</b></div>`:''}
+    <div class="kpi"><span>Para reponer</span><b style="color:${rep.length?'#a15c00':'#0f3a20'}">${rep.length}</b></div>
+    <div class="kpi"><span>Entregas sin aceptar</span><b style="color:${pend?'#4a2ea6':'#0f3a20'}">${pend}</b></div></div>
+    ${rep.length?`<div class="card" style="border:2px solid #e0a100"><h3>🔔 Para reponer</h3>${rep.map(p=>`<div>• <b>${esc(p.nombre)}</b>: quedan ${cant(p.stock,p.unidad)}${p.min!=null?` (mínimo ${num(p.min,2)})`:''}</div>`).join('')}
+      <button class="btn" style="margin-top:12px" onclick="VISTA='entregas';CARGA={};${rep.map(p=>`CARGA['${esc(p.codigo)}']=''`).join(';')};pintar()">🚚 Cargar una entrega</button></div>`:''}
+    <div class="prods">${P.productos.map(p=>{const st=+p.stock||0,bajo=p.min!=null&&st<=+p.min;
+      return `<div class="prod ${!p.activo?'inactivo':st<=0?'cero':bajo?'bajo':''}"><div class="n">${esc(p.nombre)}</div>
+        <div class="st">${num(st,p.unidad==='kg'?3:2)} <small>${p.unidad==='kg'?'kg':'unidades'} en el local</small></div>
+        <div class="det">Vendido desde ${fecha(P.periodo_desde)}: <b>${cant(p.vendido,p.unidad)}</b>${+p.salidas?`<br>Otras salidas (vencido, roto, consumo, ajuste de conteo): <b>${cant(p.salidas,p.unidad)}</b>`:''}${+p.costo?`<br>Precio acordado: ${plata(p.costo)} ${p.unidad==='kg'?'el kg':'c/u'}`:''}</div>
+        ${!p.activo?'<span class="chip c-gris">No se vende más</span>':st<=0?'<span class="chip c-cero">Sin stock</span>':bajo?'<span class="chip c-rep">Reponer</span>':''}
+        ${+p.por_aceptar?` <span class="chip c-pend">⏳ ${cant(p.por_aceptar,p.unidad)} esperando que el local acepte</span>`:''}</div>`}).join('')||'<div class="vacio">Todavía no hay productos cargados. Poly Artesanal los da de alta.</div>'}</div>`}
+
+function vVentas(){
+  const desde=new Date(Date.now()-DIAS*864e5).toISOString().slice(0,10);
+  const vs=P.ventas.filter(v=>v.dia>=desde),dias={};vs.forEach(v=>(dias[v.dia]=dias[v.dia]||[]).push(v));
+  const uni={};P.productos.forEach(p=>uni[p.codigo]=p.unidad);
+  const tot={};vs.forEach(v=>{tot[v.codigo]=tot[v.codigo]||{n:v.nombre,q:0};tot[v.codigo].q+=+v.cantidad});
+  $('#app').innerHTML=actualizado()+`<div class="tabs2">${[[1,'Hoy'],[7,'7 días'],[30,'30 días'],[62,'2 meses']].map(([d,n])=>`<button class="${DIAS===d?'on':''}" onclick="DIAS=${d};vVentas()">${n}</button>`).join('')}</div>
+    <div class="card"><h3>Total del período</h3>${Object.keys(tot).length?`<table><tr><th>Producto</th><th class="num">Vendido</th></tr>${Object.entries(tot).sort((a,b)=>b[1].q-a[1].q).map(([c,t])=>`<tr><td>${esc(t.n)}</td><td class="num"><b>${cant(t.q,uni[c])}</b></td></tr>`).join('')}</table>`:'<div class="vacio">Sin ventas en estos días.</div>'}</div>
+    ${Object.keys(dias).length?`<div class="card"><h3>Día por día</h3>${Object.keys(dias).sort().reverse().map(d=>`<div class="dia">${esc(diaLargo(d))}</div><table>${dias[d].map(v=>`<tr><td>${esc(v.nombre)}</td><td class="num">${cant(v.cantidad,uni[v.codigo])}</td></tr>`).join('')}</table>`).join('')}</div>`:''}`}
+
+function vEntregas(){
+  const act=P.productos.filter(p=>p.activo);
+  const est={despachado:['c-pend','⏳ Esperando que el local la acepte'],confirmado:['c-ok','✅ Aceptada'],rechazado:['c-no','❌ No aceptada'],anulado:['c-gris','Anulada']};
+  $('#app').innerHTML=`<div class="card"><h3>🚚 Cargar lo que dejás en el local</h3>
+    <p class="muted" style="margin-top:0">Poné la cantidad de cada producto que entregás. Cuando el local la acepta, se suma al stock y ya se puede vender.</p>
+    ${act.length>8?'<input id="eQ" placeholder="🔎 Buscar producto" style="margin-bottom:6px">':''}
+    <div id="eL"></div>
+    <label>Nota (opcional)</label><input id="eN" placeholder="Ej: remito 1234, vence 20/12">
+    <button class="btn" id="eB" style="margin-top:14px;width:100%">Enviar al local</button></div>
+    <div class="card"><h3>Entregas de los últimos 90 días</h3>${P.entregas.length?P.entregas.map(e=>{const s=est[e.estado]||['c-gris',e.estado];
+      return `<div class="ent"><div class="q">${cant(e.estado==='confirmado'?e.cantidad:e.enviada,e.unidad)}</div><div style="flex:1"><b>${esc(e.nombre)}</b><div class="muted">Cargada ${fh(e.fecha)}${e.confirmado_at&&e.estado!=='despachado'?' · respondida '+fh(e.confirmado_at):''}${e.nota?' · '+esc(e.nota):''}</div>
+        <span class="chip ${s[0]}">${s[1]}</span>${e.estado==='confirmado'&&+e.cantidad!==+e.enviada?` <span class="chip c-rep">Enviaste ${cant(e.enviada,e.unidad)}, recibieron ${cant(e.cantidad,e.unidad)}</span>`:''}
+        ${e.motivo&&e.estado!=='despachado'?`<div class="muted" style="margin-top:4px">Motivo: ${esc(e.motivo)}</div>`:''}</div>
+        ${e.estado==='despachado'?`<button class="btn sec peq" onclick="anular(${e.id})">Anular</button>`:''}</div>`}).join(''):'<div class="vacio">Todavía no cargaste entregas.</div>'}</div>`;
+  const lista=()=>{const q=($('#eQ')&&$('#eQ').value||'').toLowerCase();
+    $('#eL').innerHTML=act.filter(p=>!q||p.nombre.toLowerCase().includes(q)||CARGA[p.codigo]).map(p=>`<div class="fila-ent"><div class="nm">${esc(p.nombre)}<small>En el local: ${cant(p.stock,p.unidad)}</small></div>
+      <input type="number" inputmode="decimal" min="0" step="${p.unidad==='kg'?'0.001':'1'}" placeholder="${p.unidad==='kg'?'kg':'cant.'}" value="${esc(CARGA[p.codigo]||'')}" oninput="CARGA['${esc(p.codigo)}']=this.value"></div>`).join('')||'<div class="vacio">No hay productos activos.</div>'};
+  lista();if($('#eQ'))$('#eQ').oninput=lista;
+  $('#eB').onclick=async()=>{const items=Object.entries(CARGA).filter(([c,q])=>+String(q).replace(',','.')>0).map(([c,q])=>({codigo:c,cantidad:+String(q).replace(',','.')}));
+    if(!items.length)return toast('Poné la cantidad de al menos un producto',false);
+    const det=items.map(i=>{const p=act.find(x=>x.codigo===i.codigo);return '• '+cant(i.cantidad,p.unidad)+' '+p.nombre}).join('\n');
+    if(!confirm('¿Enviar esta entrega al local?\n\n'+det))return;
+    const b=$('#eB');b.disabled=true;b.textContent='Enviando…';
+    try{await rpc('consig_entregar',{p_token:TK,p_items:items,p_nota:$('#eN').value});CARGA={};toast('✅ Entrega enviada. Queda esperando que el local la acepte.');await cargar()}
+    catch(e){toast('⚠️ '+e.message,false);b.disabled=false;b.textContent='Enviar al local'}}}
+async function anular(id){if(!confirm('¿Anular esta entrega? El local ya no la va a ver para aceptar.'))return;
+  try{await rpc('consig_anular_entrega',{p_token:TK,p_id:id});toast('Entrega anulada');await cargar()}catch(e){toast('⚠️ '+e.message,false)}}
+
+function tablaRend(items){return `<table><tr><th>Producto</th><th class="num">Vendido</th><th class="num">Otras salidas</th>${items.some(i=>+i.costo>0)?'<th class="num">Precio</th><th class="num">A rendir</th>':''}<th class="num">Quedó</th></tr>
+  ${items.map(i=>`<tr><td>${esc(i.nombre)}</td><td class="num"><b>${cant(i.vendido,i.unidad)}</b></td><td class="num">${+i.salidas?cant(i.salidas,i.unidad):'—'}</td>${items.some(x=>+x.costo>0)?`<td class="num">${+i.costo?plata(i.costo):'—'}</td><td class="num">${+i.costo?plata(i.a_rendir):'—'}</td>`:''}<td class="num">${cant(i.stock,i.unidad)}</td></tr>`).join('')}</table>`}
+function vRendiciones(){
+  const abiertos=P.productos.filter(p=>+p.vendido||+p.salidas).map(p=>({nombre:p.nombre,unidad:p.unidad,vendido:p.vendido,salidas:p.salidas,costo:p.costo,a_rendir:(+p.vendido||0)*(+p.costo||0),stock:p.stock}));
+  $('#app').innerHTML=actualizado()+`<div class="card" style="border:2px solid #2e9e5b"><h3>Período en curso · desde ${fecha(P.periodo_desde)} hasta hoy</h3>
+    <p class="muted" style="margin-top:0">Esto todavía no está rendido: se cierra cuando Poly Artesanal hace la rendición.</p>
+    ${abiertos.length?tablaRend(abiertos)+(hayCosto()?`<p style="text-align:right;font-size:17px;margin:10px 0 0">A rendir hasta hoy: <b>${plata(aRendir())}</b></p>`:''):'<div class="vacio">Todavía no hay ventas en este período.</div>'}</div>
+    ${P.rendiciones.map(r=>`<div class="card"><details><summary>Rendición #${r.id} · ${fecha(r.desde)} al ${fecha(r.hasta)} · ${plata(r.total_rendir)} <span class="chip ${r.estado==='pagada'?'c-ok':'c-rep'}">${r.estado==='pagada'?'✅ Pagada'+(r.pagada_at?' el '+fecha(r.pagada_at):''):'Pendiente de pago'}</span></summary>
+      <div style="margin-top:10px">${tablaRend(r.items||[])}${r.pago_medio?`<p class="muted">Pago: ${esc(r.pago_medio)}</p>`:''}${r.notas?`<p class="muted">Nota: ${esc(r.notas)}</p>`:''}</div></details></div>`).join('')||'<div class="vacio">Todavía no hay rendiciones cerradas.</div>'}`}
+
+if(TK)cargar();else login();
+// en vivo: se actualiza solo cada minuto (sin pisar una entrega que se está cargando)
+setInterval(()=>{if(TK&&P&&document.visibilityState==='visible'&&!(VISTA==='entregas'&&Object.values(CARGA).some(v=>v)))cargar(true)},60000);
+</script>
+</body>
+</html>

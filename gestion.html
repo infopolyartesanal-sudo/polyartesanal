@@ -408,6 +408,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
   <a href="#inventario" data-grupo="inventario papelera">📦 Inventario</a>
   <a href="#depositos">🧊 Depósitos</a>
   <a href="#churrero">🍩 Churrero</a>
+  <a href="#consignacion">🤝 Consignación</a>
   <a href="#invsalon">🏪 Inventario Salón</a>
   <a href="#venta">🏷️ Productos de venta</a>
   <a href="#compras">🛒 Compras</a>
@@ -848,8 +849,90 @@ async function depGuardar(){
   else toast('Depósitos actualizados ✅ ('+ok+' cambio'+(ok>1?'s':'')+')',4000);
 }
 
+// ================= CONSIGNACIÓN (mercadería de otras marcas: Juan Grande, etc.) =================
+const CONSIG_LINK='https://infopolyartesanal-sudo.github.io/polyartesanal/consignacion.html';
+let CONSIG=[];
+async function vConsignacion(){
+  $('#app').innerHTML='<div class="cargando">Cargando…</div>';
+  try{CONSIG=await polyRPC('consig_admin_listar',{})||[]}catch(e){$('#app').innerHTML='<div class="card">⚠️ '+esc(e.message)+'</div>';return}
+  const cant=(q,u)=>u==='kg'?fnum(q,3)+' kg':fnum(q,2)+' u';
+  $('#app').innerHTML=`<h2>🤝 Consignación</h2>
+  <p class="muted">Mercadería de otras marcas que te dejan para vender (quesos, yogures, congelados…). El proveedor entra con su propio usuario a <b>${esc(CONSIG_LINK)}</b>: carga lo que deja, el Salón lo acepta y se suma al stock del local; ve en vivo el stock y lo que se vende. Cuando cerrás una rendición, queda el detalle de lo vendido para pagarle.</p>
+  <div class="acciones"><button class="btn" onclick="consigEditar()">➕ Nuevo proveedor</button></div>
+  ${CONSIG.map((P,k)=>{const c=P.consignante,ps=P.productos,arend=ps.reduce((s,p)=>s+(+p.vendido||0)*(+p.costo||0),0),pend=P.entregas.filter(e=>e.estado==='despachado').length;
+    return `<div class="card" style="margin-top:14px">
+    <div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap"><div style="flex:1;min-width:220px"><h3 style="margin:0">${esc(c.nombre)} ${c.activo?'':'<span class="chip neu">de baja</span>'}</h3>
+      <div class="muted">📍 ${c.local==='lacroze'?'Lacroze':'Galván'} · usuario <b>${esc(c.usuario)}</b> · ${c.ultimo_ingreso?'último ingreso '+new Date(c.ultimo_ingreso).toLocaleString('es-AR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'todavía no entró'}${c.contacto?' · '+esc(c.contacto):''}${c.telefono?' · '+esc(c.telefono):''}</div></div>
+      <div class="acciones" style="margin:0"><button class="btn sec peq" onclick="consigCopiar(${k})">🔗 Copiar link y usuario</button><button class="btn sec peq" onclick="consigEditar(${k})">✏️ Datos / clave</button><button class="btn peq" onclick="consigProducto(${k})">➕ Producto</button></div></div>
+    <div class="acciones" style="margin:12px 0 6px;gap:18px">
+      <div><div class="muted">Período abierto desde</div><b>${fechaCorta(P.periodo_desde)}</b></div>
+      <div><div class="muted">Productos con stock</div><b>${ps.filter(p=>p.activo&&+p.stock>0).length} de ${ps.filter(p=>p.activo).length}</b></div>
+      <div><div class="muted">A rendir hasta hoy</div><b>${$$(arend)}</b></div>
+      <div><div class="muted">Entregas sin aceptar</div><b style="color:${pend?'#b8860b':'inherit'}">${pend}</b></div>
+      <button class="btn" onclick="consigRendir(${k})">💵 Cerrar rendición</button></div>
+    <div class="scroll"><table><tr><th>Producto</th><th>Cód.</th><th>Stock local</th><th>Vendido</th><th>Otras salidas</th><th>Precio venta</th><th>Precio a rendir</th><th>Mín.</th><th></th></tr>
+      ${ps.map((p,j)=>`<tr style="${p.activo?'':'opacity:.5'}"><td><b>${esc(p.nombre)}</b>${+p.por_aceptar?` <span class="chip neu">⏳ ${cant(p.por_aceptar,p.unidad)} por aceptar</span>`:''}</td><td class="muted">${esc(p.codigo)}</td>
+        <td style="${(+p.stock<=0||(p.min!=null&&+p.stock<=+p.min))&&p.activo?'color:#d9534f;font-weight:700':''}">${cant(p.stock,p.unidad)}</td><td>${cant(p.vendido,p.unidad)}</td><td>${+p.salidas?cant(p.salidas,p.unidad):'—'}</td>
+        <td>${$$(p.precio)}</td><td>${+p.costo?$$(p.costo):'<span style="color:#d9534f">falta</span>'}</td><td>${p.min!=null?fnum(p.min,2):'—'}</td>
+        <td><button class="btn sec peq" onclick="consigProducto(${k},${j})">Editar</button></td></tr>`).join('')||'<tr><td colspan="9" class="muted">Todavía no hay productos: tocá "➕ Producto".</td></tr>'}</table></div>
+    ${P.rendiciones.length?`<h4 style="margin:16px 0 6px">Rendiciones</h4><table><tr><th>#</th><th>Período</th><th>A rendir</th><th>Estado</th><th></th></tr>
+      ${P.rendiciones.map(r=>`<tr><td>${r.id}</td><td>${fechaCorta(r.desde)} al ${fechaCorta(r.hasta)}</td><td><b>${$$(r.total_rendir)}</b></td>
+        <td>${r.estado==='pagada'?`<span class="chip ok">Pagada${r.pago_medio?' · '+esc(r.pago_medio):''}</span>`:'<span class="chip neu">Pendiente de pago</span>'}</td>
+        <td style="white-space:nowrap"><button class="btn sec peq" onclick="consigImprimir(${k},${r.id})">🖨️</button> ${r.estado==='pendiente'?`<button class="btn peq" onclick="consigPagada(${r.id})">Marcar pagada</button>`:''}</td></tr>`).join('')}</table>`:''}
+    </div>`}).join('')||'<div class="card" style="margin-top:14px">Todavía no hay proveedores en consignación.</div>'}`;
+}
+function consigCopiar(k){const c=CONSIG[k].consignante;const t=`Hola! Este es el acceso para ver la mercadería de ${c.nombre} en Poly Artesanal (stock y ventas en vivo, cargar entregas y ver las rendiciones):\n${CONSIG_LINK}\nUsuario: ${c.usuario}\nClave: la que te pasamos aparte`;
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copiado ✅ Pegalo en WhatsApp',3500),()=>modal(`<h3>Copiá este texto</h3><textarea style="width:100%;height:140px">${esc(t)}</textarea>`))}
+function consigEditar(k){const P=k!=null?CONSIG[k]:null,c=P?P.consignante:{nombre:'',usuario:'',local:'lacroze',activo:true};
+  modal(`<h3>${P?'Editar '+esc(c.nombre):'Nuevo proveedor en consignación'}</h3>
+  <div class="fila"><div><label>Marca / proveedor</label><input id="cgN" value="${esc(c.nombre)}" placeholder="ej: Juan Grande"></div><div><label>Usuario para entrar</label><input id="cgU" value="${esc(c.usuario)}" autocapitalize="none" placeholder="ej: juangrande"></div></div>
+  <div class="fila"><div><label>Contacto</label><input id="cgC" value="${esc(c.contacto||'')}"></div><div><label>Teléfono</label><input id="cgT" value="${esc(c.telefono||'')}"></div></div>
+  <label>Local donde deja la mercadería</label><select id="cgL"><option value="lacroze">Lacroze</option><option value="galvan" ${c.local==='galvan'?'selected':''}>Galván</option></select>
+  <label>${P?'Clave nueva (dejala vacía para no cambiarla)':'Clave'}</label><input id="cgK" type="text" autocomplete="new-password" placeholder="mínimo 6 caracteres">
+  ${P?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="cgA" ${c.activo?'checked':''} style="width:auto"> Activo (si lo desmarcás, no puede entrar más)</label>`:''}
+  <div class="acciones" style="margin-top:12px"><button class="btn" id="cgB">💾 Guardar</button></div>`);
+  $('#cgB').onclick=async()=>{const clave=$('#cgK').value.trim();
+    try{await polyRPC('consig_admin_guardar',{p:{id:P?c.id:'',nombre:$('#cgN').value,usuario:$('#cgU').value,contacto:$('#cgC').value,telefono:$('#cgT').value,local:$('#cgL').value,clave:clave||null,activo:P?$('#cgA').checked:true}});
+      cerrarModal();toast(clave?'Guardado ✅ Anotá la clave: '+clave:'Guardado ✅',clave?9000:2500);vConsignacion()}catch(e){toast('⚠️ '+e.message,6000)}}}
+function consigProducto(k,j){const P=CONSIG[k],p=j!=null?P.productos[j]:{nombre:'',precio:'',costo:'',min:'',iva:21,unidad:'u',activo:true};
+  modal(`<h3>${j!=null?'Editar producto':'Nuevo producto de '+esc(P.consignante.nombre)}</h3>
+  <label>Nombre (así aparece en la caja)</label><input id="cpN" value="${esc(p.nombre)}" placeholder="ej: Queso cremoso Juan Grande x kg">
+  <div class="fila"><div><label>Se vende</label><select id="cpK"><option value="0">Por unidad</option><option value="1" ${p.unidad==='kg'?'selected':''}>Por kilo</option></select></div>
+    <div><label>IVA</label><select id="cpI"><option value="21">21%</option><option value="10.5" ${+p.iva===10.5?'selected':''}>10,5%</option></select></div></div>
+  <div class="fila"><div><label>Precio de venta al público (con IVA)</label><input id="cpP" type="number" inputmode="decimal" value="${esc(p.precio)}"></div>
+    <div><label>Precio a rendirle al proveedor</label><input id="cpC" type="number" inputmode="decimal" value="${esc(p.costo??'')}" placeholder="lo que le pagás por cada uno vendido"></div></div>
+  <label>Stock mínimo (le avisa al proveedor que tiene que reponer)</label><input id="cpM" type="number" inputmode="decimal" value="${esc(p.min??'')}">
+  ${j!=null?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="cpA" ${p.activo?'checked':''} style="width:auto"> Se sigue vendiendo</label>`:''}
+  <p class="muted" style="font-size:12px">El proveedor ve el precio a rendir, el stock y lo vendido. El precio de venta al público no lo ve.</p>
+  <div class="acciones" style="margin-top:12px"><button class="btn" id="cpB">💾 Guardar</button></div>`);
+  $('#cpB').onclick=async()=>{
+    try{await polyRPC('consig_admin_producto',{p:{consignante:P.consignante.id,codigo:j!=null?p.codigo:null,nombre:$('#cpN').value,por_kg:$('#cpK').value==='1',iva:$('#cpI').value,precio:$('#cpP').value,costo:$('#cpC').value,min:$('#cpM').value,activo:j!=null?$('#cpA').checked:true}});
+      cerrarModal();toast('Guardado ✅ Ya aparece en la caja de '+(P.consignante.local==='lacroze'?'Lacroze':'Galván'),3500);vConsignacion()}catch(e){toast('⚠️ '+e.message,6000)}}}
+function consigRendir(k){const P=CONSIG[k],ps=P.productos.filter(p=>+p.vendido||+p.salidas),tot=P.productos.reduce((s,p)=>s+(+p.vendido||0)*(+p.costo||0),0);
+  const sinCosto=ps.filter(p=>+p.vendido&&!(+p.costo>0));
+  modal(`<h3>💵 Cerrar rendición de ${esc(P.consignante.nombre)}</h3><p class="muted">Desde ${fechaCorta(P.periodo_desde)} hasta ahora. Lo que se venda después entra en la próxima.</p>
+  <table><tr><th>Producto</th><th>Vendido</th><th>Otras salidas</th><th>A rendir</th></tr>${ps.map(p=>`<tr><td>${esc(p.nombre)}</td><td>${fnum(p.vendido,3)}</td><td>${+p.salidas?fnum(p.salidas,3):'—'}</td><td>${$$((+p.vendido||0)*(+p.costo||0))}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">No hubo ventas en este período.</td></tr>'}</table>
+  <p style="font-size:17px">Total a rendir: <b>${$$(tot)}</b></p>
+  ${sinCosto.length?`<p style="color:#d9534f;font-size:13px">⚠️ Sin precio a rendir: ${sinCosto.map(p=>esc(p.nombre)).join(', ')}. Cargalo en "Editar" antes de cerrar, si no van en $0.</p>`:''}
+  <p class="muted" style="font-size:12px">"Otras salidas" son bajas del Salón (vencido, roto, consumo, ajuste de conteo): no se suman solas al total. Si se las tenés que pagar, anotalo en la nota.</p>
+  <label>Nota (opcional)</label><input id="crN">
+  <div class="acciones" style="margin-top:12px"><button class="btn" id="crB">Cerrar rendición</button></div>`);
+  $('#crB').onclick=async()=>{try{const r=await polyRPC('consig_admin_rendir',{p_consignante:P.consignante.id,p_notas:$('#crN').value});cerrarModal();toast('Rendición #'+r.id+' cerrada ✅ El proveedor ya la ve',4000);await vConsignacion();consigImprimir(k,r.id)}catch(e){toast('⚠️ '+e.message,6000)}}}
+function consigPagada(id){modal(`<h3>Marcar rendición #${id} como pagada</h3><label>¿Cómo se pagó?</label><select id="cpgM"><option>Transferencia</option><option>Efectivo</option><option>Otro</option></select><label>Nota (opcional)</label><input id="cpgN">
+  <div class="acciones" style="margin-top:12px"><button class="btn" id="cpgB">Confirmar</button></div>`);
+  $('#cpgB').onclick=async()=>{try{await polyRPC('consig_admin_pagada',{p_id:id,p_medio:$('#cpgM').value,p_notas:$('#cpgN').value});cerrarModal();toast('Marcada como pagada ✅');vConsignacion()}catch(e){toast('⚠️ '+e.message,6000)}}}
+function consigImprimir(k,id){const P=CONSIG[k],r=P.rendiciones.find(x=>x.id===id);if(!r)return;
+  const w=window.open('','_blank');if(!w)return toast('Permití ventanas emergentes para imprimir');
+  const f=d=>new Date(d).toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'numeric'});
+  w.document.write(`<html><head><meta charset="utf-8"><title>Rendición ${r.id} · ${esc(P.consignante.nombre)}</title><style>body{font-family:system-ui,sans-serif;padding:24px;color:#222}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:6px;text-align:left}td.n,th.n{text-align:right}</style></head><body>
+    <h2>Poly Artesanal · Rendición de consignación #${r.id}</h2><p><b>${esc(P.consignante.nombre)}</b> · Local ${P.consignante.local==='lacroze'?'Lacroze':'Galván'}<br>Período: ${f(r.desde)} al ${f(r.hasta)}</p>
+    <table><tr><th>Producto</th><th class="n">Vendido</th><th class="n">Otras salidas</th><th class="n">Precio</th><th class="n">A rendir</th><th class="n">Stock al cierre</th></tr>
+    ${(r.items||[]).map(i=>`<tr><td>${esc(i.nombre)}</td><td class="n">${fnum(i.vendido,3)} ${i.unidad}</td><td class="n">${+i.salidas?fnum(i.salidas,3):'—'}</td><td class="n">${+i.costo?$$(i.costo):'—'}</td><td class="n">${$$(i.a_rendir)}</td><td class="n">${fnum(i.stock,3)}</td></tr>`).join('')}</table>
+    <h3 style="text-align:right">Total a rendir: ${$$(r.total_rendir)}</h3>${r.notas?`<p>Nota: ${esc(r.notas)}</p>`:''}<p>${r.estado==='pagada'?'Pagada el '+f(r.pagada_at)+(r.pago_medio?' · '+esc(r.pago_medio):''):'Pendiente de pago'}</p>
+    <script>setTimeout(function(){window.print()},300)<\/script></body></html>`);w.document.close()}
+
 // ================= RUTEO =================
-const VISTAS={inicio:vInicio,recetas:vRecetas,facturas:vFacturas,produccion:vProduccion,inventario:vInventario,invsalon:vInvSalon,depositos:vDepositos,churrero:vChurrero,venta:vVenta,papelera:vPapelera,compras:vCompras,finanzas:vFinanzas,mantenimiento:vMantenimiento,certificados:vCertificados,estadisticas:vEstadisticas,mayoristas:vMayoristas,comunidad:vComunidad,cuentas:vCuentas,campanias:vCampanias,contenidos:vContenidos,instagram:vInstagram,rrhh:vRRHH,usuarios:vUsuarios};
+const VISTAS={inicio:vInicio,recetas:vRecetas,facturas:vFacturas,produccion:vProduccion,inventario:vInventario,invsalon:vInvSalon,depositos:vDepositos,churrero:vChurrero,venta:vVenta,papelera:vPapelera,compras:vCompras,finanzas:vFinanzas,mantenimiento:vMantenimiento,certificados:vCertificados,estadisticas:vEstadisticas,mayoristas:vMayoristas,comunidad:vComunidad,cuentas:vCuentas,campanias:vCampanias,contenidos:vContenidos,instagram:vInstagram,rrhh:vRRHH,usuarios:vUsuarios,consignacion:vConsignacion};
 let vistaActual='inicio';
 function ir(){vistaActual=(location.hash||'#inicio').slice(1);if(!VISTAS[vistaActual])vistaActual='inicio';
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+vistaActual||(a.dataset.grupo||'').split(' ').includes(vistaActual)));

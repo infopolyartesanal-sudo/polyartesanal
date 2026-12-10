@@ -323,7 +323,7 @@ let LOCAL='galvan',LIBRE=null,PROD=[],TOP=[],CLIENTES=[],SALDOS={},CFG={},TURNO=
 async function cargar(){
   const desde=new Date(Date.now()-30*864e5).toISOString();
   const [p,cfg,cl,cc,ci]=await Promise.all([
-    api('productos_venta?select=codigo,nombre,precio_may,precio_lpu,precio_pey,iva,por_kg,activo,variantes&activo=eq.true&order=nombre'),
+    api('productos_venta?select=codigo,nombre,precio_may,precio_lpu,precio_pey,iva,por_kg,activo,variantes,solo_local&activo=eq.true&order=nombre'),
     api('config?select=valor&clave=eq.caja'),
     api('crm_clientes?select=id,nombre,razon_social,cuit,tipo,lista,direccion,zona&activo=is.true&order=nombre').catch(()=>[]),
     ES_ADMIN?api('cc_movimientos?select=cliente_id,monto').catch(()=>[]):Promise.resolve([]),
@@ -340,6 +340,8 @@ async function cargar(){
   TOP=(ci||[]).map(String).filter(c=>PROD.some(p=>p.k===c)).slice(0,24);
   if(ES_ADMIN)$('#bCCtop').style.display='';
   await estadoTurno();
+  // Productos de un solo local (ej: mercadería en consignación de Lacroze): no aparecen en la caja del otro local
+  PROD=PROD.filter(x=>!x.solo_local||x.solo_local===LOCAL);TOP=TOP.filter(c=>PROD.some(p=>p.k===c));
   pintarListas();pintarGrid();pintarCarrito();
 }
 // Botón Actualizar (en la compu del local F5 no recarga): vuelve a leer todo sin perder la venta en curso

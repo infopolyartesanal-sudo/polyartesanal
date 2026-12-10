@@ -1925,6 +1925,16 @@ function renderDespachosPendientes(){
     despachosPend.map(function(r){
       const hora = new Date(r.created_at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'});
       const foto = r.foto_url ? '<img src="'+r.foto_url+'" style="width:46px;height:46px;object-fit:cover;border-radius:8px;flex-shrink:0;" />' : '';
+      if (r.consignante) {
+        // Mercadería en consignación (ej: Juan Grande): se acepta o no; al aceptar se suma al stock del local
+        return '<div style="background:#fff;border:2px solid #f0b429;border-radius:10px;padding:11px;margin-bottom:8px;">'
+          + '<div style="font-weight:700;font-size:14px;">'+(r.producto_nombre||r.producto_id)+'</div>'
+          + '<div style="font-size:12px;color:#7a5a00;margin-top:2px;">🤝 '+(r.enviado_por||'Proveedor')+' · '+(r.unidad==='kg' ? String(Math.round(Number(r.cantidad)*1000)/1000).replace('.',',')+' kg' : r.cantidad+' u')+' · '+hora+(r.nota?' · '+String(r.nota).replace(/[<>&]/g,''):'')+'</div>'
+          + '<div style="display:flex;gap:8px;margin-top:8px;">'
+          + '<button onclick="consigRecibir(\''+r.id+'\',true)" style="flex:1;background:#1d6b3a;color:#fff;border:none;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;">✓ Acepto</button>'
+          + '<button onclick="consigRecibir(\''+r.id+'\',false)" style="flex:1;background:#fff;color:#b71c1c;border:1.5px solid #b71c1c;border-radius:8px;padding:9px;font-size:13px;font-weight:700;cursor:pointer;">✕ No acepto</button>'
+          + '</div></div>';
+      }
       return '<div style="background:#fff;border:1px solid #d8b4fe;border-radius:10px;padding:11px;margin-bottom:8px;display:flex;gap:10px;align-items:center;">'
         + foto
         + '<div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:14px;">'+(r.producto_nombre||r.producto_id)+'</div>'
@@ -1978,9 +1988,44 @@ function resolverProductoSalon(productoId, productoNombre){
   return stockIdDe(pid, productoNombre);
 }
 
+// Entrega de un proveedor en consignación: la base suma al stock del local (no se calcula acá)
+async function consigRecibir(id, aceptar){
+  const r = despachosPend.find(function(x){ return String(x.id)===String(id); });
+  if(!r) return;
+  const nom = r.producto_nombre || r.producto_id, uni = r.unidad==='kg' ? 'kg' : 'u';
+  let cant = null, motivo = null;
+  if (aceptar) {
+    const txt = prompt('¿Cuánto llegó de ' + nom + '? (' + uni + ')\nSi llegó todo, dejalo así y tocá Aceptar.', String(r.cantidad));
+    if (txt === null) return;
+    cant = Number(String(txt).replace(',', '.'));
+    if (!(cant > 0)) { alert('Poné un número mayor a 0. Si no llegó nada, tocá "No acepto".'); return; }
+    if (Math.abs(cant - Number(r.cantidad)) > 0.0005) {
+      motivo = prompt('Avisaron ' + r.cantidad + ' ' + uni + ' y llegó ' + cant + '. ¿Qué pasó? (lo ve el proveedor)', 'Llegó distinta cantidad');
+      if (motivo === null) return;
+    }
+  } else {
+    motivo = prompt('¿Por qué no aceptás ' + nom + '? (lo ve el proveedor)\nEj: vencido, roto, no llegó');
+    if (motivo === null) return;
+    if (!motivo.trim()) { alert('Poné el motivo.'); return; }
+  }
+  try {
+    const res = await polyRPC('consig_recibir', { p_id: Number(id), p_aceptar: aceptar, p_cantidad: cant, p_motivo: motivo });
+    if (res && res.stock_id) {
+      stockState[res.stock_id] = Number(res.stock);
+      if (stockSync) stockSync[res.stock_id] = Number(res.stock);
+      try { localStorage.setItem(STOCK_KEY, JSON.stringify(stockState)); } catch(e){}
+    }
+    if (typeof addToLog==='function') addToLog(aceptar ? '📥 Aceptado de '+(r.enviado_por||'proveedor')+': +'+cant+' '+nom : '✕ No aceptado de '+(r.enviado_por||'proveedor')+': '+nom+' ('+motivo+')');
+    await loadDespachosPendientes();
+    renderStock();
+    showToast(aceptar ? '✓ Sumado al stock' : 'Entrega no aceptada');
+  } catch(e) { alert('⚠️ ' + e.message); }
+}
+
 async function confirmarDespacho(id){
   const r = despachosPend.find(function(x){ return String(x.id)===String(id); });
   if(!r) return;
+  if (r.consignante) return consigRecibir(id, true);
   try { await cargarCatalogoVenta(); } catch(e){}
   const pid = resolverProductoSalon(r.producto_id, r.producto_nombre);
   const cant = Number(r.cantidad)||0;
@@ -2235,7 +2280,7 @@ function cargarCatalogoVenta(forzar){
   _catVentaProm = (async () => {
     try {
       const [prods, alias] = await Promise.all([
-        sbSelect('productos_venta', '?select=codigo,nombre,precio_lpu,por_kg&activo=eq.true&order=nombre.asc'),
+        sbSelect('productos_venta', '?select=codigo,nombre,precio_lpu,por_kg&activo=eq.true&or=(solo_local.is.null,solo_local.eq.' + ((function(){ var u = window.POLY_USUARIO, pl = null; try { if (!u) u = JSON.parse(localStorage.getItem('poly_usuario') || 'null'); pl = localStorage.getItem('poly_local'); } catch (e) {} u = u || {}; return (u.local === 'lacroze' || (u.rol === 'admin' && pl === 'lacroze')) ? 'lacroze' : 'galvan'; })()) + ')&order=nombre.asc'),
         sbSelect('productos_venta_alias', '?select=alias,codigo')
       ]);
       if (prods && prods.length) {
