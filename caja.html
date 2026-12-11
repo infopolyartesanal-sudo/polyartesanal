@@ -165,6 +165,11 @@
   .pr .av{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;letter-spacing:.3px;background:var(--a,#9aa3ab);flex:none}
   .pr b{font-size:12px;font-weight:500;line-height:1.2;max-height:2.4em;overflow:hidden}
   .pr span{font-size:11.5px;color:var(--celO);font-weight:700}
+  .pr .ing{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:#eef4f8;color:#40708f;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .pr .ing:hover{background:#d6e6f1}
+  .pr small.il{font-size:10.5px;color:var(--tx2);line-height:1.25;max-height:3.75em;overflow:hidden;font-weight:400}
+  .ingR{margin:10px 0 4px;font-weight:700}
+  .ingL{line-height:1.5}
   .pr.sin span{color:var(--rojo)}
   .sec{grid-column:1/-1;font-size:12px;font-weight:700;color:var(--celO);text-transform:uppercase;letter-spacing:.4px;padding:8px 12px;background:#f6fbff;border-bottom:1px solid var(--brd)}
   #cli{padding:8px 12px;border-bottom:1px solid var(--brd);font-size:13px;display:flex;align-items:center;gap:8px}
@@ -318,7 +323,7 @@ const COND={cf:'Consumidor final',ri:'Responsable inscripto',mono:'Monotributist
 // Si la caja está adentro del Salón (solapa), no hace falta el botón para volver
 try{if(window.top!==window)document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('bSalon');if(b)b.style.display='none'})}catch(e){}
 const ES_ADMIN=(()=>{try{return (JSON.parse(localStorage.getItem('poly_usuario')||'null')||{}).rol==='admin'}catch(e){return false}})();
-let LOCAL='galvan',LIBRE=null,PROD=[],TOP=[],CLIENTES=[],SALDOS={},CFG={},TURNO=null,lista='minorista',carrito=[],cliente={tipo:'cf'},REM={on:false,dir:'',notas:''},PEDIDO=null;
+let ING={},LOCAL='galvan',LIBRE=null,PROD=[],TOP=[],CLIENTES=[],SALDOS={},CFG={},TURNO=null,lista='minorista',carrito=[],cliente={tipo:'cf'},REM={on:false,dir:'',notas:''},PEDIDO=null;
 
 async function cargar(){
   const desde=new Date(Date.now()-30*864e5).toISOString();
@@ -328,6 +333,8 @@ async function cargar(){
     api('crm_clientes?select=id,nombre,razon_social,cuit,tipo,lista,direccion,zona&activo=is.true&order=nombre').catch(()=>[]),
     ES_ADMIN?api('cc_movimientos?select=cliente_id,monto').catch(()=>[]):Promise.resolve([]),
     rpc('caja_mas_vendidos',{p_desde:desde.slice(0,10)}).catch(()=>[])]);
+  // Ingredientes (solo nombres, sin cantidades) sacados de las recetas vinculadas a cada artículo
+  rpc('caja_ingredientes').then(r=>{ING=r||{};if($('#bus').value.trim())pintarGrid()}).catch(()=>{});
   LIBRE=(p||[]).find(x=>/^articulo libre$/i.test(norm(x.nombre).trim()))||null;
   PROD=[];(p||[]).filter(x=>!/^articulo libre$/i.test(norm(x.nombre).trim())).forEach(x=>{
     // Variedades con precio propio (ej: Pan dulce): cada una es un botón aparte, mismo código
@@ -364,15 +371,23 @@ function cambiarLista(k){lista=k;carrito.forEach(it=>{const p=PROD.find(x=>x.k==
 const FAM=[[/^(1[0-9]|2[0-3])$/,'#a48be0'],[/^53$/,'#3b7ddd'],[/^(2[4-9]|3[0-9]|4[0-9]|5[01]|98)$/,'#22a7e0'],[/^(210|240|241|242|243|94|147|150|82|83|84|238|239|244)$/,'#8a2f4a'],[/^(20[2-7]|6[2-9]|11[9]|12[0-5]|78|7|227|233|237)$/,'#5f6368'],[/^(8[6-9]|9[0-3]|159|16[01]|21[3-8]|22[3-6]|234)$/,'#d4a72c'],[/^(209|212|219|220|232|235|57|99)$/,'#2fc8b5'],[/^(208|211|221|222|228|229|230)$/,'#4f74c8']];
 function famColor(c){for(const [r,col] of FAM)if(r.test(String(c)))return col;return '#9aa3ab'}
 function sigla(n){const w=norm(n).replace(/[^a-z0-9 ]/g,' ').trim().split(/\s+/);return (w.length>1&&w[0].length<=3?w.map(x=>x[0]).join('').slice(0,3):w[0].slice(0,3)).toUpperCase()}
-function btnProd(p){const pr=precio(p);return `<button class="pr${pr?'':' sin'}" onclick="agregar('${esc(p.k)}')" title="Código ${esc(p.codigo)}"><div class="av" style="--a:${famColor(p.codigo)}">${esc(sigla(p.nombre))}</div><b>${esc(p.nombre)}</b><span>${pr?plata(pr)+(p.por_kg?' /kg':''):'sin precio'}</span></button>`}
+function btnProd(p,conIng){const pr=precio(p),I=ING[p.codigo];
+  const ic=I&&I.length?`<i class="ing" title="Ver ingredientes" onclick="event.stopPropagation();verIngredientes('${esc(p.k)}')">i</i>`:'';
+  const il=conIng&&I&&I.length?`<small class="il">${I.length===1?esc(I[0].ingredientes.join(', ')):I.length+' variedades · tocá la i'}</small>`:'';
+  return `<button class="pr${pr?'':' sin'}" onclick="agregar('${esc(p.k)}')" title="Código ${esc(p.codigo)}">${ic}<div class="av" style="--a:${famColor(p.codigo)}">${esc(sigla(p.nombre))}</div><b>${esc(p.nombre)}</b><span>${pr?plata(pr)+(p.por_kg?' /kg':''):'sin precio'}</span>${il}</button>`}
+function verIngredientes(k){const p=PROD.find(x=>x.k===k);if(!p)return;const I=ING[p.codigo]||[];if(!I.length)return toast('Este artículo no tiene receta vinculada');
+  const cap=t=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.charAt(0).toUpperCase()+t.slice(1)};
+  modal(`<h3>🧾 Ingredientes · ${esc(p.nombre)}</h3><p class="muted">De mayor a menor cantidad, según la receta.${I.length>1?' Este artículo tiene varias variedades: fijate cuál lleva el cliente.':''}</p>
+  ${I.map(r=>`${I.length>1?`<div class="ingR">${esc(cap(r.receta))}</div>`:''}<div class="ingL">${esc(r.ingredientes.join(', '))}</div>`).join('')}
+  <div class="botones" style="margin-top:14px"><button onclick="cerrar()" autofocus>Cerrar</button></div>`)}
 function buscar(q){q=norm(q).trim();if(!q)return [];const w=q.split(/\s+/);return PROD.filter(p=>p.codigo===q||w.every(x=>norm(p.nombre).includes(x)))}
 // Artículo libre: siempre a mano en la grilla (y al buscar "libre"), para productos hechos a pedido que no están en la lista de precios
 function btnLibre(){return LIBRE?`<button class="pr" onclick="articuloLibre()" title="Producto que no está en la lista: descripción, precio e IVA a mano"><div class="av" style="--a:#6A1B9A">✍️</div><b>Artículo libre</b><span>precio a mano</span></button>`:''}
 function pintarGrid(){const q=$('#bus').value;let h='';
-  if(q.trim()){const r=buscar(q);const lib=/^\s*(art[ií]culo\s*)?libre/i.test(q)||/^\s*art[ií]c/i.test(q)?btnLibre():'';h=(r.length||lib)?lib+r.map(btnProd).join(''):'<div class="sec">No encontré ese producto</div>'}
+  if(q.trim()){const r=buscar(q);const lib=/^\s*(art[ií]culo\s*)?libre/i.test(q)||/^\s*art[ií]c/i.test(q)?btnLibre():'';h=(r.length||lib)?lib+r.map(p=>btnProd(p,true)).join(''):'<div class="sec">No encontré ese producto</div>'}
   else{h+=btnLibre();const top=TOP.map(c=>PROD.find(p=>p.k===c)).filter(Boolean);
-    if(top.length)h+='<div class="sec">⭐ Los más vendidos</div>'+top.map(btnProd).join('');
-    h+='<div class="sec">Todos</div>'+PROD.filter(p=>!TOP.includes(p.k)).map(btnProd).join('')}
+    if(top.length)h+='<div class="sec">⭐ Los más vendidos</div>'+top.map(p=>btnProd(p)).join('');
+    h+='<div class="sec">Todos</div>'+PROD.filter(p=>!TOP.includes(p.k)).map(p=>btnProd(p)).join('')}
   $('#grid').innerHTML=h}
 function enterBus(){const q=$('#bus').value.trim();if(!q)return;const r=buscar(q);if(r.length===1||(r.length&&r[0].codigo===q)){agregar(r[0].k)}else if(!r.length)toast('No encontré "'+q+'"');else toast('Hay '+r.length+' productos: tocá el que es')}
 function agregar(cod){
