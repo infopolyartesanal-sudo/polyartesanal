@@ -2516,7 +2516,7 @@ adjustStock = async function(name, dep, delta) {
       '<div style="font-size:12px;color:#666;margin-bottom:10px">Tocá <b>Recibido</b> cuando lo veas y <b>Despachar al Salón</b> cuando esté listo. El aviso no se va hasta despacharlo.</div>' +
       (lista.length ? lista.map(function (g) {
         var p = g.p, u = urg(p.fecha_retiro);
-        return '<div class="pc-ped ' + u + '"><div style="display:flex;justify-content:space-between;gap:8px"><b>#' + p.numero + ' · ' + esc(p.cliente) + '</b><span style="font-weight:700;color:' + (u === 'r' ? '#C62828' : u === 'n' ? '#E65100' : '#2E7D32') + '">' + cuando(p.fecha_retiro, p.hora_retiro) + '</span></div>' +
+        return '<div class="pc-ped ' + u + '"><div style="display:flex;justify-content:space-between;gap:8px"><b>#' + p.numero + ' · ' + esc(p.cliente) + '</b>' + (p.local === 'lacroze' ? ' <span style="background:#6a1b9a;color:#fff;padding:1px 7px;border-radius:8px;font-size:12px">📍 LACROZE</span>' : '') + '<span style="font-weight:700;color:' + (u === 'r' ? '#C62828' : u === 'n' ? '#E65100' : '#2E7D32') + '">' + cuando(p.fecha_retiro, p.hora_retiro) + '</span></div>' +
           '<div style="font-size:12px;color:#555;margin:3px 0 4px">' + (p.envio ? '🛵 Envío a ' + esc(p.direccion) : '🏪 Retira en el local') + (p.notas ? ' · 📝 ' + esc(p.notas) : '') + '</div>' +
           g.it.map(function (i) {
             return '<div class="pc-it"><b>' + esc(i.producto) + ' × ' + (+i.cantidad) + ' ' + esc(i.unidad || 'u') + '</b>' +
@@ -2539,7 +2539,7 @@ adjustStock = async function(name, dep, delta) {
   function listaTab() { return document.querySelector('[id^="pedidos-"][id$="-list"]'); }
   function cargarHist() {
     var desde = hoyYMD(-45);
-    return fetch(SB + 'pedidos_clientes_items?select=pedido_id,pedidos_clientes(id,numero,cliente,telefono,fecha_retiro,hora_retiro,envio,direccion,estado,notas)&sector=eq.' + SECTOR + '&estado=eq.despachado&order=id.desc&limit=400', { headers: H })
+    return fetch(SB + 'pedidos_clientes_items?select=pedido_id,pedidos_clientes(id,numero,cliente,telefono,fecha_retiro,hora_retiro,envio,direccion,estado,notas,local)&sector=eq.' + SECTOR + '&estado=eq.despachado&order=id.desc&limit=400', { headers: H })
       .then(function (r) { return r.json(); })
       .then(function (rows) { var vistos = {}; hist = (rows || []).map(function (i) { return i.pedidos_clientes; }).filter(function (p) { if (!p || vistos[p.id] || (p.fecha_retiro || '') < desde) return false; vistos[p.id] = 1; return true; })
         .sort(function (a, b) { return (b.fecha_retiro || '').localeCompare(a.fecha_retiro || '') || b.numero - a.numero; }); pintarTab(); })
@@ -2554,7 +2554,7 @@ adjustStock = async function(name, dep, delta) {
     var pend = Object.keys(grupos).map(function (k) { return grupos[k]; }).sort(function (a, b) { return (a.p.fecha_retiro + (a.p.hora_retiro || '')).localeCompare(b.p.fecha_retiro + (b.p.hora_retiro || '')); });
     var h = '<div style="font-size:13px;font-weight:700;margin:4px 0 6px">🔔 Pedidos de clientes por preparar</div>';
     h += pend.length ? pend.map(function (g) { var p = g.p, u = urg(p.fecha_retiro);
-      return '<div class="pc-ped ' + u + '" style="color:#222"><div style="display:flex;justify-content:space-between;gap:8px"><b>#' + p.numero + ' · ' + esc(p.cliente) + '</b><span style="font-weight:700">' + cuando(p.fecha_retiro, p.hora_retiro) + '</span></div>' +
+      return '<div class="pc-ped ' + u + '" style="color:#222"><div style="display:flex;justify-content:space-between;gap:8px"><b>#' + p.numero + ' · ' + esc(p.cliente) + '</b>' + (p.local === 'lacroze' ? ' <span style="background:#6a1b9a;color:#fff;padding:1px 7px;border-radius:8px;font-size:12px">📍 LACROZE</span>' : '') + '<span style="font-weight:700">' + cuando(p.fecha_retiro, p.hora_retiro) + '</span></div>' +
         '<div style="font-size:12px;color:#555;margin:3px 0 4px">' + (p.envio ? '🛵 Envío a ' + esc(p.direccion) : '🏪 Retira en el local') + (p.notas ? ' · 📝 ' + esc(p.notas) : '') + '</div>' +
         g.it.map(function (i) { return '<div class="pc-it"><b>' + esc(i.producto) + ' × ' + (+i.cantidad) + ' ' + esc(i.unidad || 'u') + '</b>' +
           (i.estado === 'pendiente' ? '<button class="pc-btn" style="background:#1565C0" onclick="pcAvanzar(' + i.id + ',\'recibido\')">👍 Recibido</button>' : '<span style="font-size:12px;color:#1565C0">✓ recibido</span>') +
@@ -2563,7 +2563,7 @@ adjustStock = async function(name, dep, delta) {
       : '<div style="font-size:13px;color:#888;padding:6px 0 10px">No hay pedidos de clientes pendientes 👌</div>';
     h += '<button onclick="pcVerHist()" style="width:100%;margin:6px 0;padding:9px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#444;font:600 13px system-ui,sans-serif;cursor:pointer">' + (verHist ? '▴ Ocultar entregados' : '📦 Ver pedidos entregados (últimos 45 días) · reimprimir remitos') + '</button>';
     if (verHist) h += hist.length ? hist.map(function (p) {
-      return '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #e5e5e5;border-radius:10px;margin-bottom:6px;background:#fff;color:#222"><div style="flex:1;min-width:0"><b>#' + p.numero + ' · ' + esc(p.cliente) + '</b><div style="font-size:12px;color:#666">' + cuando(p.fecha_retiro, p.hora_retiro) + ' · ' + (p.envio ? '🛵 envío' : '🏪 retiro') + (p.estado === 'entregado' ? ' · ✅ entregado' : '') + '</div></div>' +
+      return '<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #e5e5e5;border-radius:10px;margin-bottom:6px;background:#fff;color:#222"><div style="flex:1;min-width:0"><b>#' + p.numero + ' · ' + esc(p.cliente) + '</b>' + (p.local === 'lacroze' ? ' <span style="background:#6a1b9a;color:#fff;padding:1px 7px;border-radius:8px;font-size:12px">📍 LACROZE</span>' : '') + '<div style="font-size:12px;color:#666">' + cuando(p.fecha_retiro, p.hora_retiro) + ' · ' + (p.envio ? '🛵 envío' : '🏪 retiro') + (p.estado === 'entregado' ? ' · ✅ entregado' : '') + '</div></div>' +
         '<button class="pc-btn" style="background:#555" onclick="pcRemito(' + p.id + ')">🖨 Remito</button></div>'; }).join('')
       : '<div style="font-size:13px;color:#888;padding:6px 0">No hay pedidos entregados en los últimos 45 días.</div>';
     t.innerHTML = h;
