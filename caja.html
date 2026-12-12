@@ -159,15 +159,15 @@
   .listas{display:flex;gap:4px;flex:1}
   .listas button{flex:1;padding:6px;border-radius:4px;border:1px solid var(--brd);background:#fff;color:var(--tx);font-weight:700;font-size:12.5px}
   .listas button.on{background:var(--c);border-color:var(--c);color:#fff}
-  #grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(106px,1fr));align-content:start;border-left:1px solid var(--brd)}
-  .pr{position:relative;background:#fff;border:0;border-right:1px solid #e6eef4;border-bottom:1px solid #e6eef4;padding:12px 6px 8px;text-align:center;color:var(--tx);min-height:112px;display:flex;flex-direction:column;align-items:center;gap:6px}
+  #grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));align-content:start;border-left:1px solid var(--brd)}
+  .pr{position:relative;background:#fff;border:0;border-right:1px solid #e6eef4;border-bottom:1px solid #e6eef4;padding:12px 26px 10px 10px;text-align:left;color:var(--tx);min-height:84px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:6px;border-left:4px solid var(--a,#9aa3ab)}
   .pr:hover{background:#eef8fe}
   .pr .av{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;letter-spacing:.3px;background:var(--a,#9aa3ab);flex:none}
-  .pr b{font-size:12px;font-weight:500;line-height:1.2;max-height:2.4em;overflow:hidden}
-  .pr span{font-size:11.5px;color:var(--celO);font-weight:700}
+  .pr b{font-size:15px;font-weight:700;line-height:1.25;flex:none;white-space:normal;overflow-wrap:anywhere;color:#1d2b36}
+  .pr span{font-size:13.5px;color:var(--celO);font-weight:700;flex:none}
   .pr .ing{position:absolute;top:4px;right:4px;width:24px;height:24px;border-radius:50%;background:#eef4f8;color:#40708f;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer}
   .pr .ing:hover{background:#d6e6f1}
-  .pr small.il{font-size:10.5px;color:var(--tx2);line-height:1.25;max-height:3.75em;overflow:hidden;font-weight:400}
+  .pr small.il{font-size:11px;color:var(--tx2);line-height:1.25;max-height:3.75em;overflow:hidden;font-weight:400;flex:none}
   .ingR{margin:10px 0 4px;font-weight:700}
   .ingL{line-height:1.5}
   .pr.sin span{color:var(--rojo)}
@@ -374,7 +374,7 @@ function sigla(n){const w=norm(n).replace(/[^a-z0-9 ]/g,' ').trim().split(/\s+/)
 function btnProd(p,conIng){const pr=precio(p),I=ING[p.codigo];
   const ic=I&&I.length?`<i class="ing" title="Ver ingredientes" onclick="event.stopPropagation();verIngredientes('${esc(p.k)}')">i</i>`:'';
   const il=conIng&&I&&I.length?`<small class="il">${I.length===1?esc(I[0].ingredientes.join(', ')):I.length+' variedades · tocá la i'}</small>`:'';
-  return `<button class="pr${pr?'':' sin'}" onclick="agregar('${esc(p.k)}')" title="Código ${esc(p.codigo)}">${ic}<div class="av" style="--a:${famColor(p.codigo)}">${esc(sigla(p.nombre))}</div><b>${esc(p.nombre)}</b><span>${pr?plata(pr)+(p.por_kg?' /kg':''):'sin precio'}</span>${il}</button>`}
+  return `<button class="pr${pr?'':' sin'}" style="--a:${famColor(p.codigo)}" onclick="agregar('${esc(p.k)}')" title="Código ${esc(p.codigo)}">${ic}<b>${esc(p.nombre)}</b><span>${pr?plata(pr)+(p.por_kg?' /kg':''):'sin precio'}</span>${il}</button>`}
 function verIngredientes(k){const p=PROD.find(x=>x.k===k);if(!p)return;const I=ING[p.codigo]||[];if(!I.length)return toast('Este artículo no tiene receta vinculada');
   const cap=t=>{t=String(t||'').replace(/\s+/g,' ').trim();return t.charAt(0).toUpperCase()+t.slice(1)};
   modal(`<h3>🧾 Ingredientes · ${esc(p.nombre)}</h3><p class="muted">De mayor a menor cantidad, según la receta.${I.length>1?' Este artículo tiene varias variedades: fijate cuál lleva el cliente.':''}</p>
@@ -382,7 +382,7 @@ function verIngredientes(k){const p=PROD.find(x=>x.k===k);if(!p)return;const I=I
   <div class="botones" style="margin-top:14px"><button onclick="cerrar()" autofocus>Cerrar</button></div>`)}
 function buscar(q){q=norm(q).trim();if(!q)return [];const w=q.split(/\s+/);return PROD.filter(p=>p.codigo===q||w.every(x=>norm(p.nombre).includes(x)))}
 // Artículo libre: siempre a mano en la grilla (y al buscar "libre"), para productos hechos a pedido que no están en la lista de precios
-function btnLibre(){return LIBRE?`<button class="pr" onclick="articuloLibre()" title="Producto que no está en la lista: descripción, precio e IVA a mano"><div class="av" style="--a:#6A1B9A">✍️</div><b>Artículo libre</b><span>precio a mano</span></button>`:''}
+function btnLibre(){return LIBRE?`<button class="pr" onclick="articuloLibre()" title="Producto que no está en la lista: descripción, precio e IVA a mano"><b>✍️ Artículo libre</b><span>precio a mano</span></button>`:''}
 function pintarGrid(){const q=$('#bus').value;let h='';
   if(q.trim()){const r=buscar(q);const lib=/^\s*(art[ií]culo\s*)?libre/i.test(q)||/^\s*art[ií]c/i.test(q)?btnLibre():'';h=(r.length||lib)?lib+r.map(p=>btnProd(p,true)).join(''):'<div class="sec">No encontré ese producto</div>'}
   else{h+=btnLibre();const top=TOP.map(c=>PROD.find(p=>p.k===c)).filter(Boolean);
