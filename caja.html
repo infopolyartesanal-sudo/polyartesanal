@@ -296,6 +296,9 @@ const H={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json
 async function api(path,opt){const r=await fetch(SB+path,Object.assign({headers:H},opt||{}));const t=await r.text();const j=t?JSON.parse(t):null;if(!r.ok)throw new Error((j&&j.message)||('Error '+r.status));return j}
 const rpc=(fn,body)=>api('rpc/'+fn,{method:'POST',body:JSON.stringify(body||{})});
 // Pide el CAE a ARCA (función del servidor). Devuelve los datos de la factura o lanza el error de ARCA.
+// Condición de pago del cliente (Gestión → CRM): "cuenta corriente" pone la venta a cuenta corriente sola;
+// "semanal" además no factura en el día (sale solo remito) porque la factura se hace una vez por semana.
+function condCli(c){const t=String(c&&c.condicion_pago||'').toLowerCase();return {cc:/cuenta corriente|cta\.? ?cte/.test(t),factSemanal:/semanal/.test(t)}}
 async function pedirCAE(id){const r=await fetch(SB.replace('/rest/v1/','/functions/v1/arca-fe'),{method:'POST',headers:H,body:JSON.stringify({venta_id:id})});
   const j=await r.json().catch(()=>({}));if(!j.ok)throw new Error(j.error||'ARCA no respondió');return j}
 const CBTE_COD={1:'001',6:'006',3:'003',8:'008'};
@@ -330,7 +333,7 @@ async function cargar(){
   const [p,cfg,cl,cc,ci]=await Promise.all([
     api('productos_venta?select=codigo,nombre,precio_may,precio_lpu,precio_pey,iva,por_kg,activo,variantes,solo_local&activo=eq.true&order=nombre'),
     api('config?select=valor&clave=eq.caja'),
-    api('crm_clientes?select=id,nombre,razon_social,cuit,tipo,lista,direccion,zona&activo=is.true&order=nombre').catch(()=>[]),
+    api('crm_clientes?select=id,nombre,razon_social,cuit,tipo,lista,direccion,zona,condicion_pago&activo=is.true&order=nombre').catch(()=>[]),
     ES_ADMIN?api('cc_movimientos?select=cliente_id,monto').catch(()=>[]):Promise.resolve([]),
     rpc('caja_mas_vendidos',{p_desde:desde.slice(0,10)}).catch(()=>[])]);
   // Ingredientes (solo nombres, sin cantidades) sacados de las recetas vinculadas a cada artículo
@@ -451,7 +454,7 @@ function elegirCliente(){modal(`<h3>👤 Cliente</h3>
   <p class="muted" style="margin-top:8px">Responsable inscripto → Factura A. Consumidor final, monotributista o exento → Factura B.</p>
   <div class="acc"><button class="b-no" onclick="cerrar()">Cancelar</button><button class="b-ok" onclick="datosCliente()">Guardar datos</button></div>`)}
 function usarCliente(){const v=$('#clB').value.trim();const c=CLIENTES.find(x=>norm(x.nombre)===norm(v));if(!c)return toast('Elegilo de la lista');
-  const cuit=(c.cuit||'').replace(/\D/g,'');cliente={id:c.id,nombre:c.razon_social||c.nombre,doc:cuit||'',tipo:cuit.length===11?'ri':'cf',dir:[c.direccion,c.zona].filter(Boolean).join(', '),mayorista:c.tipo==='mayorista'};
+  const cuit=(c.cuit||'').replace(/\D/g,'');cliente={id:c.id,nombre:c.razon_social||c.nombre,doc:cuit||'',tipo:cuit.length===11?'ri':'cf',dir:[c.direccion,c.zona].filter(Boolean).join(', '),mayorista:c.tipo==='mayorista',...condCli(c)};
   if(c.lista&&LISTAS[norm(c.lista)])cambiarLista(norm(c.lista));else if(c.tipo==='mayorista')cambiarLista('mayorista');
   cerrar();pintarCarrito();if(cuit.length===11)toast('Se va a hacer Factura A a nombre de '+cliente.nombre+'. Si es monotributista, cambialo en "Cambiar".',4500);else toast(cliente.nombre+' no tiene CUIT cargado: va con Factura B. Para Factura A tocá "Cambiar" y cargá el CUIT (queda guardado).',6500)}
 function datosCliente(){const t=$('#clT').value,d=$('#clD').value.replace(/\D/g,''),n=$('#clN').value.trim();
@@ -484,7 +487,7 @@ async function cargarPedido(id){const p=(window._peds||[]).find(x=>x.id===id);if
     if(!pr)falt.push(i.producto);
     carrito.push({codigo:pr?pr.codigo:null,nombre:pr&&!/ — |\(/.test(i.producto)?pr.nombre:i.producto,cantidad:+i.cantidad,unidad:kg?'kg':'u',precio:+i.precio||(pr?0:0),iva:pr?pr.iva:21,manual:true})});
   const c=CLIENTES.find(x=>x.id===p.cliente_id);
-  if(c){const cuit=(c.cuit||'').replace(/\D/g,'');cliente={id:c.id,nombre:c.razon_social||c.nombre,doc:cuit,tipo:cuit.length===11?'ri':'cf',dir:p.direccion||[c.direccion,c.zona].filter(Boolean).join(', '),mayorista:c.tipo==='mayorista'}}
+  if(c){const cuit=(c.cuit||'').replace(/\D/g,'');cliente={id:c.id,nombre:c.razon_social||c.nombre,doc:cuit,tipo:cuit.length===11?'ri':'cf',dir:p.direccion||[c.direccion,c.zona].filter(Boolean).join(', '),mayorista:c.tipo==='mayorista',...condCli(c)}}
   else cliente={tipo:'cf',nombre:p.cliente||''};
   lista=p.lista_precios==='mayorista'?'mayorista':'minorista';PEDIDO={id:p.id,numero:p.numero,sena:+p.sena||0};
   cerrar();pintarListas();pintarGrid();pintarCarrito();
@@ -510,6 +513,9 @@ function abrirCobro2(){if(!carrito.length)return;const t=total();PAGOS=[];PROP={
   <div id="pagos"></div><div id="propBox"></div><div id="pagoRes" style="margin-top:12px"></div>
   <div class="acc"><button class="b-no" onclick="cerrar()">Volver</button><button class="b-ok b-sf" id="bSin" onclick="confirmar(false)" disabled title="Entra a la caja y descuenta stock, pero no emite factura">💵 Cobrar</button><button class="b-ok" id="bOk" onclick="confirmar(true)" disabled>🧾 Cobrar y facturar</button></div>`);
   pintarRemito();
+  if(cliente.id&&cliente.cc&&!(PEDIDO&&PEDIDO.sena>0)){addPago('Cuenta corriente');
+    if(cliente.factSemanal){$('#bOk').style.display='none';$('#bSin').textContent='📒 A cuenta corriente (sin factura)';
+      $('#bSin').parentElement.insertAdjacentHTML('beforebegin','<p class="muted" style="font-size:13px;margin:10px 0 0">📒 Este cliente paga por cuenta corriente y se le factura una vez por semana: hoy sale solo el remito.</p>')}}
   // Pedido online con seña: la seña ya entró por transferencia; se pone como pago y solo queda cobrar el saldo.
   // La factura y el ticket salen por el total del pedido.
   if(PEDIDO&&PEDIDO.sena>0){PAGOS.push({medio:SENA,monto:Math.min(PEDIDO.sena,t),recibe:null});pintarPagos();
