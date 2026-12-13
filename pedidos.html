@@ -246,6 +246,12 @@ footer{text-align:center;color:#888;font-size:12px;padding:6px 16px 20px}
     $('cH').innerHTML = (cfg.franjas || ['Mañana', 'Tarde']).map(function (f) { return '<option>' + esc(f) + '</option>'; }).join('');
     var d = new Date(Date.now() - 3 * 3600e3); d.setUTCDate(d.getUTCDate() + (+cfg.anticipacion_dias || 2));
     $('cF').min = d.toISOString().slice(0, 10);
+    // Fin de semana: lo que se pide desde el viernes 10:00 hasta el domingo se entrega recién desde el martes
+    var ar = new Date(Date.now() - 3 * 3600e3), dw = ar.getUTCDay(), MART = null;
+    if ((dw === 5 && ar.getUTCHours() >= 10) || dw === 6 || dw === 0) {
+      var mt = new Date(ar); mt.setUTCDate(mt.getUTCDate() + ((2 - dw + 7) % 7)); MART = mt.toISOString().slice(0, 10);
+      if (MART > $('cF').min) $('cF').min = MART;
+    }
     // Fechas sin pedidos (evento, feriado…): no se pueden elegir y se avisa a partir de qué día se puede pedir
     BLOQ = null; var bl = CAT.bloqueo;
     if (bl && bl.hasta && bl.hasta >= $('cF').min) {
@@ -253,6 +259,9 @@ footer{text-align:center;color:#888;font-size:12px;padding:6px 16px 20px}
       BLOQ = { desde: bl.desde, hasta: bl.hasta, prox: desde2 };
       if (bl.desde <= $('cF').min) $('cF').min = desde2;
       $('bxBloq').innerHTML = '⚠️ <b>Ya no estás a tiempo de hacer pedidos ' + rangoTxt(bl.desde > hoyISO() ? bl.desde : hoyISO(), bl.hasta) + '.</b> Podés hacer tu pedido para el <b>' + diaTxt(desde2) + '</b> en adelante.';
+      $('bxBloq').classList.remove('oculto');
+    } else if (MART) {
+      $('bxBloq').innerHTML = '⚠️ <b>Los pedidos que se hacen desde el viernes a las 10 hasta el domingo se entregan a partir del martes.</b> Podés elegir el <b>' + diaTxt(MART) + '</b> en adelante.';
       $('bxBloq').classList.remove('oculto');
     } else $('bxBloq').classList.add('oculto');
     if (!$('cF').value || $('cF').value < $('cF').min || enBloq($('cF').value)) $('cF').value = $('cF').min;
