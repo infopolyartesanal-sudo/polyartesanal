@@ -413,6 +413,7 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
   <a href="#venta">🏷️ Productos de venta</a>
   <a href="#compras">🛒 Compras</a>
   <a href="#finanzas">💰 Finanzas</a>
+  <a href="#deudas">📕 Lo que debemos</a>
   <a href="#mantenimiento">🔧 Mantenimiento</a>
   <a href="#certificados">📜 Certificados</a>
   <a href="#estadisticas">📊 Estadísticas</a>
@@ -932,7 +933,7 @@ function consigImprimir(k,id){const P=CONSIG[k],r=P.rendiciones.find(x=>x.id===i
     <script>setTimeout(function(){window.print()},300)<\/script></body></html>`);w.document.close()}
 
 // ================= RUTEO =================
-const VISTAS={inicio:vInicio,recetas:vRecetas,facturas:vFacturas,produccion:vProduccion,inventario:vInventario,invsalon:vInvSalon,depositos:vDepositos,churrero:vChurrero,venta:vVenta,papelera:vPapelera,compras:vCompras,finanzas:vFinanzas,mantenimiento:vMantenimiento,certificados:vCertificados,estadisticas:vEstadisticas,mayoristas:vMayoristas,comunidad:vComunidad,cuentas:vCuentas,campanias:vCampanias,contenidos:vContenidos,instagram:vInstagram,rrhh:vRRHH,usuarios:vUsuarios,consignacion:vConsignacion};
+const VISTAS={inicio:vInicio,recetas:vRecetas,facturas:vFacturas,produccion:vProduccion,inventario:vInventario,invsalon:vInvSalon,depositos:vDepositos,churrero:vChurrero,venta:vVenta,papelera:vPapelera,compras:vCompras,finanzas:vFinanzas,deudas:vDeudas,mantenimiento:vMantenimiento,certificados:vCertificados,estadisticas:vEstadisticas,mayoristas:vMayoristas,comunidad:vComunidad,cuentas:vCuentas,campanias:vCampanias,contenidos:vContenidos,instagram:vInstagram,rrhh:vRRHH,usuarios:vUsuarios,consignacion:vConsignacion};
 let vistaActual='inicio';
 function ir(){vistaActual=(location.hash||'#inicio').slice(1);if(!VISTAS[vistaActual])vistaActual='inicio';
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+vistaActual||(a.dataset.grupo||'').split(' ').includes(vistaActual)));
@@ -3005,6 +3006,80 @@ function ratioMay(){const xs=(D.pv||[]).filter(p=>+p.precio_may>0&&+p.precio_lpu
 function costoMayItems(cier){let v=0,c=0,sin=0;cier.forEach(c0=>(c0.items||[]).forEach(i=>{const t=+i.total||0;v+=t;const p=(D.pv||[]).find(x=>String(x.codigo)===String(i.codigo));if(p&&+p.precio_may>0)c+=(+i.cantidad||0)*(+p.precio_may);else{c+=t*ratioMay();sin+=t}}));return {v,c,sin,pct:v?c/v*100:ratioMay()*100}}
 const enLoc=x=>locFin==='todo'||(x.local||'galvan')===locFin;
 function costoVentaItem(i){const m=recetaDeVenta(i.producto);if(!m)return null;let u=+i.cantidad||0;if(i.unidad==='kg'&&m.peso>0)u=u/m.peso;return {costo:u*costoUnit(m.receta),seccion:m.receta.seccion||'OTROS'}}
+// ================= LO QUE DEBEMOS (deudas con proveedores, contadora, etc.) =================
+// Saldo = suma de movimientos (positivo suma deuda, pago va en negativo). Los pagos de un cliente vinculado
+// (cliente_compensa_id, ej. Di Genaro → contadora) entran solos desde cc_movimientos por trigger.
+const DEU={c:[],m:[],k:[],kc:[]};
+async function deuCargar(){
+  const [c,m,k]=await Promise.all([sbGet('cuentas_a_pagar','order=nombre'),sbGet('cuentas_a_pagar_mov','order=fecha.asc,id.asc'),sb('cuentas_a_pagar_comp?select=id,mov_id,nombre,tipo')]);
+  const ids=(m||[]).filter(x=>x.cc_mov_id).map(x=>x.cc_mov_id);
+  const kc=ids.length?await sb('cc_comprobantes?select=id,mov_id,nombre,tipo&mov_id=in.('+ids.join(',')+')'):[];
+  Object.assign(DEU,{c:c||[],m:m||[],k:k||[],kc:kc||[]})}
+const deuMovs=id=>DEU.m.filter(x=>x.cuenta_id===id);
+const deuSaldo=id=>Math.round(deuMovs(id).reduce((a,x)=>a+(+x.monto||0),0)*100)/100;
+const deuFecha=f=>f?f.slice(0,10).split('-').reverse().join('/'):'—';
+async function vDeudas(){
+  $('#app').innerHTML='<div class="cargando">Cargando deudas…</div>';
+  try{await deuCargar()}catch(e){$('#app').innerHTML='<div class="card">⚠️ No se pudieron cargar las deudas. Probá de nuevo.</div>';return}
+  if(vistaActual==='deudas')deuPintar()}
+function deuPintar(){
+  const H=hoy();const L=DEU.c.filter(c=>c.activo!==false).map(c=>({c,s:deuSaldo(c.id),up:deuMovs(c.id).filter(m=>m.tipo==='pago').pop()})).sort((a,b)=>b.s-a.s);
+  const tot=L.reduce((a,x)=>a+Math.max(0,x.s),0),prox=L.filter(x=>x.s>0.009&&x.c.proximo_pago).sort((a,b)=>a.c.proximo_pago.localeCompare(b.c.proximo_pago));
+  const pag30=DEU.m.filter(m=>m.tipo==='pago'&&m.fecha>=sumaDias(H,-30)).reduce((a,m)=>a-m.monto,0);
+  $('#app').innerHTML=`<h2>📕 Lo que debemos</h2>
+  <div class="acciones" style="margin-bottom:12px"><button class="btn" onclick="deuCuenta()">➕ Nueva deuda</button></div>
+  <div class="grid g4" style="margin-bottom:12px"><div class="card kpi"><div class="lbl">Total que debemos</div><div class="val" style="color:${tot>0?'var(--rojo)':'var(--verde)'}">${$$(tot)}</div><div class="sub muted">${L.filter(x=>x.s>0.009).length} cuenta(s) con deuda</div></div>
+  <div class="card kpi"><div class="lbl">Pagado en 30 días</div><div class="val">${$$(pag30)}</div></div>
+  <div class="card kpi"><div class="lbl">Próximo pago acordado</div><div class="val">${prox.length?fechaCorta(prox[0].c.proximo_pago):'—'}</div><div class="sub muted">${prox.length?esc(prox[0].c.nombre)+(prox[0].c.proximo_monto?' · '+$$(prox[0].c.proximo_monto):''):'ninguno cargado'}</div></div></div>
+  ${L.map(({c,s,up})=>`<div class="card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start"><div style="flex:1;min-width:180px"><b style="font-size:16px">${esc(c.nombre)}</b>${c.concepto?`<div class="muted" style="font-size:12px">${esc(c.concepto)}</div>`:''}${c.notas?`<div class="muted" style="font-size:12px">📝 ${esc(c.notas)}</div>`:''}
+    <div class="muted" style="font-size:12px">Último pago: ${up?deuFecha(up.fecha)+' · '+$$(-up.monto):'ninguno cargado'}</div>
+    ${s>0.009&&c.proximo_pago?`<span class="chip ${c.proximo_pago<H?'mal':c.proximo_pago<=sumaDias(H,7)?'med':''}">${c.proximo_pago<H?'Pago atrasado':'Próximo pago'} ${fechaCorta(c.proximo_pago)}${c.proximo_monto?' · '+$$(c.proximo_monto):''}</span>`:''}</div>
+    <div style="font-size:20px;font-weight:800;color:${s>0.009?'var(--rojo)':'var(--verde)'}">${s>0.009?$$(s):s<-0.009?'A favor '+$$(-s):'Saldada ✅'}</div></div>
+    <div class="acciones" style="margin-top:10px"><button class="btn" onclick="deuMov(${c.id},'pago')">💵 Pagar</button><button class="btn sec" onclick="deuMov(${c.id},'cargo')">🧾 Sumar boleta</button><button class="btn sec" onclick="deuVer(${c.id})">📋 Movimientos</button><button class="btn sec" onclick="deuCuenta(${c.id})">✏️ Plan / editar</button></div></div>`).join('')||'<div class="card muted">No hay deudas cargadas.</div>'}
+  <p class="muted" style="font-size:12px">Los pagos que cargues acá bajan la deuda, pero no se suman solos a los gastos de Finanzas.</p>`}
+function deuVer(id){const c=DEU.c.find(x=>x.id===id);if(!c)return;let run=0;const F=deuMovs(id).map(m=>{run+=+m.monto;return {m,s:run}}).reverse();
+  modal(`<h3>${esc(c.nombre)}</h3><p style="margin-top:0">Saldo: <b>${$$(run)}</b></p>${c.cliente_compensa_id?'<p class="muted" style="font-size:12px">Los pagos de la cuenta corriente del cliente vinculado se descuentan solos acá (🔗).</p>':''}
+  <div class="scroll" style="max-height:55vh"><table><tr><th>Fecha</th><th>Concepto</th><th class="num">Deuda</th><th class="num">Pago</th><th class="num">Saldo</th></tr>
+  ${F.map(({m,s})=>{const ks=DEU.k.filter(x=>x.mov_id===m.id),kc=m.cc_mov_id?DEU.kc.filter(x=>x.mov_id===m.cc_mov_id):[];
+    return `<tr><td>${deuFecha(m.fecha)}</td><td>${m.cc_mov_id?'🔗 ':''}${esc(m.concepto||(m.tipo==='pago'?'Pago':'Boleta'))}${[m.medio,m.referencia,m.notas].some(Boolean)?`<div class="muted" style="font-size:11px">${esc([m.medio,m.referencia,m.notas].filter(Boolean).join(' · '))}</div>`:''}<div style="margin-top:4px">${ks.map(x=>`<button class="btn peq sec" onclick="deuVerComp('cuentas_a_pagar_comp',${x.id})" title="Ver comprobante">📎</button> `).join('')}${kc.map(x=>`<button class="btn peq sec" onclick="deuVerComp('cc_comprobantes',${x.id})" title="Ver comprobante">📎</button> `).join('')}${m.cc_mov_id?'':`<button class="btn peq sec" onclick="deuAdj(${id},${m.id})" title="Adjuntar foto">＋📎</button> <button class="btn peq sec" onclick="deuBorrar(${id},${m.id})" title="Borrar (si lo cargaste mal)">🗑</button>`}</div></td>
+    <td class="num">${m.monto>0?$$(m.monto):''}</td><td class="num">${m.monto<0?$$(-m.monto):''}</td><td class="num">${$$(s)}</td></tr>`}).join('')}</table></div>
+  <div class="acciones" style="margin-top:12px"><button class="btn sec" onclick="cerrarModal()">Cerrar</button></div>`)}
+async function deuVerComp(t,id){const w=window.open('','_blank');if(!w)return toast('Permití las ventanas emergentes para verlo');try{const [x]=await sb(t+'?select=nombre,tipo,datos&id=eq.'+id);
+  if(/^image\//.test(x.tipo))w.document.write(`<title>${esc(x.nombre||'Comprobante')}</title><img src="${esc(x.datos)}" style="max-width:100%">`);
+  else{const b=await (await fetch(x.datos)).blob();w.location=URL.createObjectURL(b)}}catch(e){w.close();toast('⚠️ No se pudo abrir')}}
+function deuAdj(id,mid){const i=document.createElement('input');i.type='file';i.accept='image/*,application/pdf';
+  i.onchange=async()=>{try{const k=await crmArchivo(i.files[0]);if(!k)return;await sbIns('cuentas_a_pagar_comp',[Object.assign({mov_id:mid},k)]);toast('Comprobante guardado ✅');await deuCargar();deuVer(id)}catch(e){toast('⚠️ '+e.message,5000)}};i.click()}
+async function deuBorrar(id,mid){if(!confirm('¿Borrar este movimiento? Usalo solo si lo cargaste mal.'))return;
+  try{await sbDel('cuentas_a_pagar_mov','id=eq.'+mid+'&cc_mov_id=is.null');await deuCargar();deuPintar();deuVer(id);toast('Borrado')}catch(e){toast('⚠️ '+e.message,5000)}}
+function deuMov(id,tipo){const c=DEU.c.find(x=>x.id===id),P=tipo==='pago';if(!c)return;
+  modal(`<h3>${P?'💵 Registrar pago a':'🧾 Sumar boleta de'} ${esc(c.nombre)}</h3><p class="muted" style="margin-top:0">Hoy debemos ${$$(deuSaldo(id))}</p>
+  ${P&&c.cliente_compensa_id?'<div class="alerta" style="margin-bottom:8px">Si el pago lo hizo Di Genaro, cargalo en su cuenta corriente: baja solo de acá. Si lo cargás en los dos lados se descuenta dos veces.</div>':''}
+  <div class="fila"><div><label>Importe</label><input id="dM" type="number" step="any" inputmode="decimal"></div><div><label>Fecha</label><input id="dF" type="date" value="${hoy()}"></div></div>
+  <div class="fila">${P?`<div><label>Cómo se pagó</label><select id="dP">${['Transferencia','Efectivo','Mercado Pago','Cheque','Otro'].map(x=>`<option>${x}</option>`).join('')}</select></div>`:''}<div><label>${P?'N° de operación (opcional)':'N° de boleta / factura'}</label><input id="dR"></div></div>
+  <label>Detalle (opcional)</label><input id="dN"><label>Foto o PDF (opcional)</label><input id="dA" type="file" accept="image/*,application/pdf">
+  ${P?`<div class="fila"><div><label>Próximo pago (opcional)</label><input id="dPF" type="date"></div><div><label>De cuánto</label><input id="dPM" type="number" step="any" inputmode="decimal" value="${c.proximo_monto||''}"></div></div>`:''}
+  <div class="acciones" style="margin-top:12px"><button class="btn" id="dB">💾 Guardar</button><button class="btn sec" onclick="cerrarModal()">Cancelar</button></div>`);
+  $('#dB').onclick=async()=>{const n=+$('#dM').value;if(!(n>0))return toast('Poné el importe');if(!$('#dF').value)return toast('Poné la fecha');$('#dB').disabled=true;
+    try{const k=await crmArchivo(($('#dA').files||[])[0]);
+      const [m]=await sbIns('cuentas_a_pagar_mov',[{cuenta_id:id,fecha:$('#dF').value,tipo:P?'pago':'cargo',concepto:P?'Pago':'Boleta',monto:P?-n:n,medio:P?$('#dP').value:null,referencia:$('#dR').value.trim()||null,notas:$('#dN').value.trim()||null}]);
+      let fallo='';if(k)try{await sbIns('cuentas_a_pagar_comp',[Object.assign({mov_id:m.id},k)])}catch(e){fallo=' · la foto no se guardó, adjuntala en Movimientos'}
+      if(P)await sbUpd('cuentas_a_pagar','id=eq.'+id,{proximo_pago:$('#dPF').value||null,proximo_monto:$('#dPF').value?(+$('#dPM').value||null):null});
+      cerrarModal();await vDeudas();toast((P?'Pago guardado ✅':'Boleta sumada ✅')+' · debemos '+$$(deuSaldo(id))+fallo,fallo?6000:3500)}
+    catch(e){toast('⚠️ '+e.message,5000);if($('#dB'))$('#dB').disabled=false}}}
+function deuCuenta(id){const c=DEU.c.find(x=>x.id===id)||{},v=k=>esc(c[k]==null?'':c[k]);
+  modal(`<h3>${id?'✏️ '+v('nombre'):'➕ Nueva deuda'}</h3><label>A quién le debemos</label><input id="dcN" value="${v('nombre')}" list="dcL"><datalist id="dcL">${D.proveedores.map(p=>`<option value="${esc(p.nombre)}">`).join('')}</datalist>
+  <label>Por qué</label><input id="dcC" value="${v('concepto')}" placeholder="ej: pedidos del año pasado">
+  ${id?'':`<div class="fila"><div><label>Cuánto se le debe hoy</label><input id="dcM" type="number" step="any" inputmode="decimal"></div><div><label>Al día</label><input id="dcF" type="date" value="${hoy()}"></div></div>`}
+  <div class="fila"><div><label>Próximo pago acordado</label><input id="dcP" type="date" value="${v('proximo_pago')}"></div><div><label>Importe de la cuota</label><input id="dcPM" type="number" step="any" inputmode="decimal" value="${v('proximo_monto')}"></div></div>
+  <label>Notas / plan de pago</label><textarea id="dcO" rows="3">${v('notas')}</textarea>
+  <div class="acciones" style="margin-top:12px"><button class="btn" id="dcB">💾 Guardar</button><button class="btn sec" onclick="cerrarModal()">Cancelar</button>${id&&Math.abs(deuSaldo(id))<0.01?`<button class="btn rojo" onclick="deuArchivar(${id})">Archivar (saldada)</button>`:''}</div>`);
+  $('#dcB').onclick=async()=>{const n=$('#dcN').value.trim(),m=id?0:+$('#dcM').value;if(!n)return toast('Poné el nombre');if(!id&&!(m>0))return toast('Poné cuánto se debe');
+    if(!id&&!$('#dcF').value)return toast('Poné la fecha');if(DEU.c.some(x=>x.id!==id&&norm(x.nombre)===norm(n)))return toast('Ya hay una cuenta con ese nombre: usá "Sumar boleta"',5000);
+    const p={nombre:n,concepto:$('#dcC').value.trim()||null,proximo_pago:$('#dcP').value||null,proximo_monto:+$('#dcPM').value||null,notas:$('#dcO').value.trim()||null};$('#dcB').disabled=true;
+    try{if(id)await sbUpd('cuentas_a_pagar','id=eq.'+id,p);else{const [x]=await sbIns('cuentas_a_pagar',[p]);await sbIns('cuentas_a_pagar_mov',[{cuenta_id:x.id,fecha:$('#dcF').value,tipo:'saldo_inicial',concepto:'Deuda inicial',monto:m}])}
+      cerrarModal();toast('Guardado ✅');vDeudas()}catch(e){toast('⚠️ '+e.message,5000);if($('#dcB'))$('#dcB').disabled=false}}}
+async function deuArchivar(id){try{await sbUpd('cuentas_a_pagar','id=eq.'+id,{activo:false});cerrarModal();toast('Archivada ✅');vDeudas()}catch(e){toast('⚠️ '+e.message,5000)}}
+
 function vFinanzas(){
   const CI=D.cierres.filter(enLoc);
   const [a,b]=mesRango(perFin);const nombreMes=new Date(a+'T12:00:00').toLocaleDateString('es-AR',{month:'long',year:'numeric'});
