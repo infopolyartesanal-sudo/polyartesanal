@@ -325,7 +325,7 @@ footer{text-align:center;color:#888;font-size:12px;padding:6px 16px 20px}
       var vars = (p.variantes || []).filter(function (v) { return pasaVar(p, v); }), ops = p.opciones || [], op = opcDe(p);
       var badge = etiquetas(p);
       var foto = p.foto ? '<img class="ft" loading="lazy" src="' + esc(p.foto) + '" alt="" data-foto="' + esc(p.foto) + '">' : '';
-      var cab = foto + '<div class="n"><b>' + esc(p.nombre) + badge + '</b><span>' + plata(p.precio) + (p.unidad === 'kg' ? ' el kg' : '') + (MAY ? ' · mayorista' : '') + '</span></div>';
+      var cab = foto + '<div class="n"><b>' + esc(p.nombre) + badge + '</b><span>' + plata(p.precio) + (p.unidad === 'kg' ? ' el kg' : '') + (MAY ? ' · mayorista' : '') + '</span>' + (p.descripcion ? '<div class="muted" style="font-size:13px;line-height:1.4;margin-top:3px">' + esc(p.descripcion) + '</div>' : '') + '</div>';
       var chips = ops.length ? '<div class="ops">Presentación: ' + ops.map(function (o) { return '<button data-op="' + esc(p.codigo + '|' + o) + '"' + (o === op ? ' class="on"' : '') + '>' + esc(o) + '</button>'; }).join('') + '</div>' : '';
       if (!vars.length) {
         if (!ops.length) return '<div class="prod">' + cab + stepper(p.codigo, p.unidad) + '</div>';
