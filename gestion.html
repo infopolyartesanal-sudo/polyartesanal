@@ -2820,6 +2820,7 @@ function pvEditar(cod){const p=cod?pvPorCod(cod):{codigo:'',nombre:'',tipo:'Art�
   modal(`<h3>${cod?'Editar producto de venta':'Nuevo producto de venta'}</h3>
   <div class="fila"><div><label>Código (el de la caja)</label><input id="pvC" value="${esc(p.codigo)}" ${cod?'disabled':''}></div><div><label>Tipo</label><select id="pvT">${['Artículo','Combo'].map(x=>`<option ${x===p.tipo?'selected':''}>${x}</option>`).join('')}</select></div></div>
   <label>Nombre (como se cobra en la caja)</label><input id="pvN" value="${esc(p.nombre)}">
+  <label>⏳ Vida útil <span class="muted" style="font-weight:400">(la ven las vendedoras en la info del producto, en la caja)</span></label><input id="pvVU" value="${esc(p.vida_util||'')}" placeholder="Ej: 5 días en góndola · 7 días en heladera · 2 meses en freezer">
   <h4 style="margin-top:14px">📷 Foto <span class="muted" style="font-weight:400;font-size:12px">(se ajusta sola al formato de PedidosYa: JPG 4:3, mínimo 1440×1080, menos de 1 MB)</span></h4>
   <div id="pvFotoBox"></div>
   <div class="fila"><div><label>Precio mayorista</label><input id="pvM" type="number" step="any" value="${nv(p.precio_may)}"></div><div><label>Precio local (LPU)</label><input id="pvL" type="number" step="any" value="${nv(p.precio_lpu)}"></div><div><label>Precio PedidosYa</label><input id="pvP" type="number" step="any" value="${nv(p.precio_pey)}"></div></div>
@@ -2846,7 +2847,7 @@ function pvEditar(cod){const p=cod?pvPorCod(cod):{codigo:'',nombre:'',tipo:'Art�
   <div class="acciones" style="margin-top:14px"><button class="btn" id="bPV">💾 Guardar</button><button class="btn sec" onclick="cerrarModal()">${cod?'Cerrar':'Cancelar'}</button></div>`);
   pvVarsPintar();pvFotoPintar();
   $('#bPV').onclick=async()=>{const num=id=>$(id).value===''?null:+$(id).value;
-    const row={codigo:cod||$('#pvC').value.trim(),nombre:$('#pvN').value.trim(),tipo:$('#pvT').value,precio_may:num('#pvM'),precio_lpu:num('#pvL'),precio_pey:num('#pvP'),iva:num('#pvI'),por_kg:$('#pvK').checked,vegano:$('#pvV').checked,sin_trigo:$('#pvS').checked,integral:$('#pvIn').checked,sin_azucar:$('#pvSA').checked,keto:$('#pvKt').checked,variantes:pvVarsLeer(),foto_url:(window._pvFoto||{}).url||null,opciones:$('#pvO').value.split(',').map(x=>x.trim()).filter(Boolean),activo:$('#pvA').checked,updated_at:new Date().toISOString()};
+    const row={codigo:cod||$('#pvC').value.trim(),nombre:$('#pvN').value.trim(),vida_util:$('#pvVU').value.trim()||null,tipo:$('#pvT').value,precio_may:num('#pvM'),precio_lpu:num('#pvL'),precio_pey:num('#pvP'),iva:num('#pvI'),por_kg:$('#pvK').checked,vegano:$('#pvV').checked,sin_trigo:$('#pvS').checked,integral:$('#pvIn').checked,sin_azucar:$('#pvSA').checked,keto:$('#pvKt').checked,variantes:pvVarsLeer(),foto_url:(window._pvFoto||{}).url||null,opciones:$('#pvO').value.split(',').map(x=>x.trim()).filter(Boolean),activo:$('#pvA').checked,updated_at:new Date().toISOString()};
     if(!row.codigo||!row.nombre)return toast('Completá código y nombre');
     if(!cod&&pvPorCod(row.codigo))return toast('Ya existe un producto con el código '+row.codigo);
     try{const [x]=cod?await sbUpd('productos_venta','codigo=eq.'+encodeURIComponent(cod),row):await sbIns('productos_venta',[row]);
