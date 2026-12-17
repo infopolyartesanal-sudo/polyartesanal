@@ -1075,7 +1075,7 @@ async function mantGuardar(id){
     cerrarModal();toast(arch?'Arreglo y factura guardados ✅':'Arreglo guardado ✅');vMantenimiento()}catch(e){toast('⚠️ '+e.message,5000);const b=$('#bMG');if(b){b.disabled=false;b.textContent='💾 Guardar'}}}
 async function mantBorrar(id){try{await sbDel('facturas','id=eq.'+id);D.facturas=D.facturas.filter(f=>f.id!==id);toast('Borrado');vMantenimiento()}catch(e){toast('⚠️ '+e.message,5000)}}
 // ================= CERTIFICADOS =================
-const CERT_CAT=[['habilitacion','🏛️ Habilitación'],['manipulacion','🧑‍🍳 Manipulación de alimentos'],['tanques','💧 Limpieza de tanques'],['campanas','🔥 Limpieza de campanas'],['fumigacion','🐀 Fumigación y desratización'],['arca','📄 Formularios ARCA']];
+const CERT_CAT=[['habilitacion','🏛️ Habilitación'],['manipulacion','🧑‍🍳 Manipulación de alimentos'],['tanques','💧 Limpieza de tanques'],['campanas','🔥 Limpieza de campanas'],['fumigacion','🐀 Fumigación y desratización'],['arca','📄 Formularios ARCA'],['aditivos','🧪 Aditivos y fichas técnicas']];
 const CERT={L:null,cargando:false};
 async function certCargar(){CERT.cargando=true;try{CERT.L=await sb('certificados?select=id,categoria,titulo,emitido,vence,notas,nombre,tipo,bytes&order=vence.asc.nullslast,id.desc')||[]}catch(e){CERT.L=[];toast('⚠️ '+e.message,5000)}CERT.cargando=false}
 function certEstado(c){if(!c.vence)return {t:'sin vencimiento',k:'neu',o:3};const d=Math.round((new Date(c.vence+'T12:00:00')-new Date(hoy()+'T12:00:00'))/864e5);
