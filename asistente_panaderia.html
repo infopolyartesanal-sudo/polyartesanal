@@ -1187,8 +1187,10 @@ async function registrarProduccion(sector, producto, tandas = 1, unidades = null
   try {
     const r = await sbFetch('POST', 'rpc/registrar_produccion', {
       p_sector: sector, p_producto: producto, p_tandas: tandas,
-      p_unidades: unidades, p_unidades_por_tanda: unidadesPorTanda, p_por_cantidad: !!porCantidad
+      p_unidades: unidades, p_unidades_por_tanda: unidadesPorTanda, p_por_cantidad: !!porCantidad,
+      p_harina: (window.Harina && tandas >= 0 && !(unidades < 0)) ? Harina.enviar(producto) : null   // al deshacer, la base devuelve la misma harina que se usó
     });
+    if (window.Harina && r) Harina.listo(producto);
     if (!r) { console.error('registrarProduccion: sin respuesta'); return null; }
     if (r.ok) {
       if (typeof addToLog === 'function') addToLog('📦 Stock descontado: ' + r.insumos + ' insumos (' + producto + ')', 'receta');
@@ -1473,11 +1475,12 @@ function renderChecklist(recipeId) {
   const recipe = recipes.find(r => r.id === recipeId);
   if (!recipe) return;
   const checked = checklistState[recipeId] || new Set();
-  const total = recipe.ingredients.length;
+  const ings = window.Harina ? Harina.ingredientes(recipe) : recipe.ingredients;
+  const total = ings.length;
   const done = checked.size;
   const container = document.getElementById('ingredient-checklist-' + recipeId);
   if (!container) return;
-  container.innerHTML = recipe.ingredients.map((ing, idx) => {
+  container.innerHTML = ings.map((ing, idx) => {
     const isChecked = checked.has(idx);
     return `<div class="ingredient-item ${isChecked ? 'checked' : ''}" onclick="toggleIngredient(${recipeId}, ${idx})">
       <div class="ingredient-checkbox">${isChecked ? '✓' : ''}</div>
@@ -1507,9 +1510,10 @@ function openRecipeDetail(id) {
         <span>Mise en place</span>
         <span style="font-size:11px;color:#888;font-weight:400;">Tildá lo que ya tenés listo</span>
       </h4>
+      <div id="harina-detalle">${window.Harina ? Harina.html(currentRecipe.name) : ''}</div>
       <div id="ingredient-checklist-${currentRecipe.id}"></div>
     </div>
-    ${window.calcRecetaHTML ? calcRecetaHTML(currentRecipe, '#534AB7') : ''}
+    <div id="calc-detalle">${calcDetalleHTML()}</div>
     <div style="font-size:13px;color:#666;font-family:system-ui,sans-serif;margin-bottom:12px;margin-top:16px;">Pasos:</div>
     ${currentRecipe.steps.map((s,i) => `
       <div class="step-item">
@@ -1532,6 +1536,24 @@ function openRecipeDetail(id) {
   if (cb) { cb.dataset.count = '0'; cb.style.background = '#22c55e'; cb.innerHTML = '<i class="ti ti-circle-check"></i> Completada'; }
   addToLog('Consultó receta: ' + currentRecipe.name, 'receta');
 }
+
+function calcDetalleHTML() {
+  if (!window.calcRecetaHTML || !currentRecipe) return '';
+  return calcRecetaHTML(Object.assign({}, currentRecipe, { ingredients: window.Harina ? Harina.ingredientes(currentRecipe) : currentRecipe.ingredients }), '#534AB7');
+}
+// Cambió la harina: se actualizan las cantidades de la receta abierta (y la calculadora, sin perder lo que se escribió)
+window.refrescarHarinaDetalle = function (nombre) {
+  const box = document.getElementById('calc-detalle');
+  if (!currentRecipe || !box || !document.getElementById('recipe-detail').classList.contains('open')) return;
+  if (Harina.clave(nombre) !== Harina.clave(currentRecipe.name)) return;
+  checklistState[currentRecipe.id] = new Set();
+  renderChecklist(currentRecipe.id);
+  const d = box.querySelector('details'), q = box.querySelector('input'), o = box.querySelector('select');
+  const prev = d && { open: d.open, q: q && q.value, o: o && o.value };
+  box.innerHTML = calcDetalleHTML();
+  const d2 = box.querySelector('details');
+  if (prev && d2) { box.querySelector('select').value = prev.o; box.querySelector('input').value = prev.q; if (prev.open) { d2.open = true; calcRecetaUpd(d2.id); } }
+};
 
 function closeRecipeDetail() {
   document.getElementById('recipe-detail').classList.remove('open');
@@ -1651,6 +1673,7 @@ function abrirSalidaReceta(nombre, rinde, factor, cantSug) {
       + '<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">¿Cuánto salió?</div>'
       + '<input id="salCant" inputmode="decimal" autocomplete="off" value="' + v + '" placeholder="ej: 12" style="width:100%;box-sizing:border-box;padding:14px;font-size:22px;font-weight:700;text-align:center;border:2px solid #534AB7;border-radius:12px;margin-bottom:6px">'
       + '<label style="font-size:13px;display:flex;gap:6px;align-items:center;margin-bottom:12px"><input type="checkbox" id="salKg"' + (kg ? ' checked' : '') + '> Son kilos (no unidades)</label>'
+      + (window.Harina ? Harina.html(nombre) : '')
       + '<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">¿A dónde va?</div><div style="display:flex;gap:6px;margin-bottom:16px">'
       + '<button data-d="salon" style="' + btn(dest === 'salon') + '">🏪 Para el local</button><button data-d="camara" style="' + btn(dest === 'camara') + '">❄️ Cámara</button><button data-d="freezer" style="' + btn(dest === 'freezer') + '">🧊 Freezer</button></div>'
       + (dest === 'salon' ? '<div style="font-size:12px;color:#2E7D32;background:#E8F5E9;border-radius:8px;padding:8px 10px;margin:-8px 0 14px">Madrugada lo revisa y lo manda al Salón.</div>' : '')
@@ -2264,6 +2287,7 @@ function abrirTanda(id, preset) {
       + '<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">' + (q ? '¿Cuánto hiciste?' : '¿Cuánto salió?') + ' (' + un + ')</div>'
       + '<input id="tandaCant" inputmode="decimal" autocomplete="off" value="' + (tocado ? (ov._v || '') : String(sug).replace('.', ',')) + '" placeholder="ej: ' + (un === 'kg' ? '7,5' : '120') + '" style="width:100%;box-sizing:border-box;padding:14px;font-size:22px;font-weight:700;text-align:center;border:2px solid #534AB7;border-radius:12px;margin-bottom:4px">'
       + '<div style="font-size:11px;color:#888;margin-bottom:12px">' + (q ? (rinde ? 'Una tanda entera rinde ' + String(rinde).replace('.', ',') + ' ' + un + '.' : '') : (rinde ? 'Viene puesto lo que rinde normalmente: cambialo si salió más o menos.' : '')) + '</div>'
+      + (window.Harina ? Harina.html(cat.nombre) : '')
       + '<div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">¿A dónde va?</div><div style="display:flex;gap:8px;margin-bottom:16px">'
       + '<button data-d="freezer" style="' + btn(dest === 'freezer') + '">🧊 Freezer</button><button data-d="camara" style="' + btn(dest === 'camara') + '">❄️ Cámara</button><button data-d="salon" style="' + btn(dest === 'salon') + '">🏪 Para el local</button><button data-d="fermentar" style="' + btn(dest === 'fermentar') + '">🫧 Fermentar</button></div>'
       + (dest === 'fermentar' ? '<div style="font-size:12px;color:#3c3489;background:#EEEDFE;border-radius:8px;padding:8px 10px;margin:-8px 0 14px">Se descuenta la materia prima y la masa queda fermentando con su código (cámara, fermentadora o panadería). Suma al stock cuando se hornea.</div>' : '')
@@ -3803,6 +3827,7 @@ window.polyEtiquetas = function (p, its) {
 };
 </script>
 <script src="calc_receta.js?v=3"></script>
+<script src="harina.js?v=1"></script>
 <script src="fermentando.js?v=9"></script>
 <script src="aviso_amasar.js?v=2"></script>
 <script src="recordatorio_tandas.js?v=1"></script>
