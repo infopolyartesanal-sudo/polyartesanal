@@ -3085,6 +3085,7 @@ function renderTareas(){
     if (!v('pcs-fec')) return aviso('Falta el día de retiro');
     if (document.getElementById('pcs-env').checked && !v('pcs-dir')) return aviso('Falta la dirección de entrega');
     if (!items.length) return aviso('Agregá al menos un producto');
+    if (+v('pcs-sena') > 0 && !v('pcs-medio')) return aviso('Elegí con qué pagó la seña');
     var sinP = items.filter(function (c) { return !c.precio; });
     if (sinP.length && !confirm('Estos productos no tienen precio en la lista ' + LISTAS[lista][0] + ': ' + sinP.map(function (c) { return c.producto; }).join(', ') + '.\n¿Guardar igual con precio $0?')) return;
     var b = document.getElementById('pcs-ok'); b.disabled = true; b.textContent = 'Guardando…';
@@ -3092,7 +3093,8 @@ function renderTareas(){
     var body = { cliente: v('pcs-cli'), telefono: v('pcs-tel'), fecha_retiro: v('pcs-fec'), hora_retiro: v('pcs-hora'), envio: document.getElementById('pcs-env').checked, direccion: v('pcs-dir'),
       sena: v('pcs-sena') || 0, sena_medio: v('pcs-medio'), notas: v('pcs-not'), creado_por: u.usuario || 'salon', lista_precios: lista, cliente_id: lista === 'mayorista' ? cliId : null, items: items };
     api('rpc/crear_pedido_cliente', { method: 'POST', body: JSON.stringify({ p: body }) }).then(function (r) {
-      pcsCerrar(); aviso('✅ Pedido #' + r.numero + ' guardado. Se avisó a ' + Array.from(new Set(items.map(function (i) { return (SECT[i.sector] || i.sector); }))).join(', '));
+      pcsCerrar(); aviso('✅ Pedido #' + r.numero + ' guardado. Se avisó a ' + Array.from(new Set(items.map(function (i) { return (SECT[i.sector] || i.sector); }))).join(', ') + (+r.sena_en_caja > 0 ? '. 💵 La seña de ' + plata(r.sena_en_caja) + ' ya entró en la caja' : ''));
+      if (+body.sena > 0 && body.sena_medio === 'Efectivo' && !(+r.sena_en_caja > 0)) alert('⚠️ El pedido #' + r.numero + ' se guardó, pero no hay turno de caja abierto: la seña de ' + plata(body.sena) + ' no entró en la caja.\n\nSi la plata ya está en el cajón cuando abran el turno, cuéntenla en el cambio inicial. Si la guardan después, cárguenla en la Caja como ingreso de efectivo.');
       if (typeof addToLog === 'function') addToLog('🧾 Pedido de cliente #' + r.numero + ' — ' + body.cliente);
       cargarPedidos();
     }).catch(function (e) {
@@ -3135,7 +3137,7 @@ function renderTareas(){
   };
   window.pcsCancelar = function (id) {
     var p = pedidos.find(function (x) { return x.id === id; });
-    if (!p || !confirm('¿Cancelar el pedido #' + p.numero + ' de ' + p.cliente + '?')) return;
+    if (!p || !confirm('¿Cancelar el pedido #' + p.numero + ' de ' + p.cliente + '?' + (+p.sena > 0 && p.sena_medio === 'Efectivo' ? '\n\n💵 Dejó una seña de ' + plata(p.sena) + ' en efectivo. Si se la devolvés, cargala en la Caja como retiro de efectivo.' : ''))) return;
     api('rpc/pedido_cliente_estado', { method: 'POST', body: JSON.stringify({ p_pedido: id, p_estado: 'cancelado' }) }).then(function () { aviso('Pedido cancelado'); cargarPedidos(); });
   };
 
