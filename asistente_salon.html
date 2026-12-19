@@ -3029,7 +3029,7 @@ function renderTareas(){
       '<div class="pcs-lb">Productos *</div><input id="pcs-bus" class="pcs-in" placeholder="🔎 Buscar producto (ej: torta, medialunas, empanadas)" oninput="pcsBuscar()" autocomplete="off">' +
       '<div id="pcs-res" style="max-height:200px;overflow-y:auto;border:1px solid #eee;border-radius:8px;display:none;margin:-4px 0 8px"></div>' +
       '<div id="pcs-car"></div>' +
-      '<div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><div class="pcs-lb">Seña</div><input id="pcs-sena" class="pcs-in" type="number" inputmode="decimal" placeholder="0" oninput="pcsTotales()"></div><div style="flex:1"><div class="pcs-lb">Pagó la seña con</div><select id="pcs-medio" class="pcs-in"><option value="">—</option><option>Efectivo</option><option>Mercado Pago / QR</option><option>Transferencia</option><option>Tarjeta</option></select></div></div>' +
+      '<div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><div class="pcs-lb">Seña</div><input id="pcs-sena" class="pcs-in" type="number" inputmode="decimal" placeholder="0" oninput="pcsTotales()"></div><div style="flex:1"><div class="pcs-lb">Pagó la seña con</div><select id="pcs-medio" class="pcs-in"><option value="">—</option><option>Efectivo</option><option>Mercado Pago / QR</option><option>Transferencia</option><option>Débito</option><option>Crédito</option></select></div></div>' +
       '<div class="pcs-lb">Notas (dedicatoria, sin TACC, decoración…)</div><input id="pcs-not" class="pcs-in">' +
       '<div id="pcs-tot" style="background:#faf5ff;border-radius:10px;padding:10px;margin:6px 0 12px;font-size:14px"></div>' +
       '<button id="pcs-ok" class="pcs-b" style="width:100%;padding:14px;font-size:15px" onclick="pcsGuardar()">✅ Guardar y avisar a los sectores</button>';
@@ -3093,7 +3093,7 @@ function renderTareas(){
     var body = { cliente: v('pcs-cli'), telefono: v('pcs-tel'), fecha_retiro: v('pcs-fec'), hora_retiro: v('pcs-hora'), envio: document.getElementById('pcs-env').checked, direccion: v('pcs-dir'),
       sena: v('pcs-sena') || 0, sena_medio: v('pcs-medio'), notas: v('pcs-not'), creado_por: u.usuario || 'salon', lista_precios: lista, cliente_id: lista === 'mayorista' ? cliId : null, items: items };
     api('rpc/crear_pedido_cliente', { method: 'POST', body: JSON.stringify({ p: body }) }).then(function (r) {
-      pcsCerrar(); aviso('✅ Pedido #' + r.numero + ' guardado. Se avisó a ' + Array.from(new Set(items.map(function (i) { return (SECT[i.sector] || i.sector); }))).join(', ') + (+r.sena_en_caja > 0 ? '. 💵 La seña de ' + plata(r.sena_en_caja) + ' ya entró en la caja' : ''));
+      pcsCerrar(); aviso('✅ Pedido #' + r.numero + ' guardado. Se avisó a ' + Array.from(new Set(items.map(function (i) { return (SECT[i.sector] || i.sector); }))).join(', ') + (+r.sena_en_caja > 0 ? '. 💵 La seña de ' + plata(r.sena_en_caja) + ' ya entró en la caja' : +r.sena_online > 0 ? '. 📱 La seña de ' + plata(r.sena_online) + ' ya suma en el online de la caja' : ''));
       if (+body.sena > 0 && body.sena_medio === 'Efectivo' && !(+r.sena_en_caja > 0)) alert('⚠️ El pedido #' + r.numero + ' se guardó, pero no hay turno de caja abierto: la seña de ' + plata(body.sena) + ' no entró en la caja.\n\nSi la plata ya está en el cajón cuando abran el turno, cuéntenla en el cambio inicial. Si la guardan después, cárguenla en la Caja como ingreso de efectivo.');
       if (typeof addToLog === 'function') addToLog('🧾 Pedido de cliente #' + r.numero + ' — ' + body.cliente);
       cargarPedidos();

@@ -711,7 +711,8 @@ async function cerrarTurno(){let r;try{r=await rpc('caja_resumen')}catch(e){retu
   const retProp=(r.retiros_lista||[]).filter(x=>x.tipo!=='ingreso'&&/propin/i.test(x.nota||'')).reduce((a,x)=>a+(+x.monto||0),0);
   const propCaja=Math.max(0,propOn-retProp);
   const esperado=(+r.turno.fondo_inicial||0)+ef+ccef-ncef-ret-propCaja;
-  const sis={};MEDIOS_ON.forEach(m=>sis[m]=(+pm[m]||0)+(+cc[m]||0)-(+nc[m]||0)+(+pr[m]||0));
+  const so=r.senas_online||{},totSO=Object.values(so).reduce((a,b)=>a+(+b||0),0);
+  const sis={};MEDIOS_ON.forEach(m=>sis[m]=(+pm[m]||0)+(+cc[m]||0)-(+nc[m]||0)+(+pr[m]||0)+(+so[m]||0));
   Object.keys(pm).concat(Object.keys(pr)).forEach(m=>{if(!['Efectivo','Cuenta corriente'].includes(m)&&!(m in sis))sis[m]=(+pm[m]||0)+(+cc[m]||0)-(+nc[m]||0)+(+pr[m]||0)});
   const totOn=Object.values(sis).reduce((a,b)=>a+b,0);
   CIERRE={esperado,sis,r};
@@ -727,6 +728,7 @@ async function cerrarTurno(){let r;try{r=await rpc('caja_resumen')}catch(e){retu
   ${ing?`<div class="resu"><span class="muted">Ingresos de efectivo (cambio)</span><span style="color:var(--verde)">+${plata(ing)}</span></div>`:''}
   ${totProp?`<div class="resu"><span class="muted">🙌 Propinas online (no son venta)</span><span>${plata(totProp)}</span></div>`:''}
   ${propCaja?`<div class="resu"><span class="muted">🙌 Propinas online que se llevan en efectivo de la caja</span><span style="color:var(--rojo)">−${plata(propCaja)}</span></div>`:''}
+  ${(r.senas_online_lista||[]).map(x=>`<div class="resu"><span class="muted">📦 Seña online · ${esc(x.nota||'')} (${esc(x.medio)})</span><span style="color:var(--verde)">+${plata(x.monto)}</span></div>`).join('')}
   ${Object.keys(nc).length?`<div class="resu"><span class="muted">Devoluciones por nota de crédito</span><span style="color:var(--rojo)">${Object.entries(nc).map(([m,v])=>esc(m)+' −'+plata(v)).join(' · ')}</span></div>`:''}
 
   <div class="sec">💵 Arqueo de efectivo</div>
@@ -738,7 +740,7 @@ async function cerrarTurno(){let r;try{r=await rpc('caja_resumen')}catch(e){retu
   <div id="cDif" style="margin-top:6px;font-weight:700"></div>
 
   <div class="sec">📱 Venta online</div>
-  <p class="muted" style="font-size:12px;margin:4px 0 6px">Fijate en la app de Mercado Pago y en el cierre de lote del posnet cuánto entró en este turno y ponelo. Si no lo podés ver, dejalo vacío.${totProp?' "Según la caja" ya incluye las propinas.':''}</p>
+  <p class="muted" style="font-size:12px;margin:4px 0 6px">Fijate en la app de Mercado Pago y en el cierre de lote del posnet cuánto entró en este turno y ponelo. Si no lo podés ver, dejalo vacío.${totProp||totSO?' "Según la caja" ya incluye '+[totProp?'las propinas':'',totSO?'las señas de pedidos':''].filter(Boolean).join(' y ')+'.':''}</p>
   <div class="onl h"><span>Medio</span><span style="text-align:right">Según la caja</span><span>Lo que figura</span><span style="text-align:right">Diferencia</span></div>
   ${Object.keys(sis).map((m,k)=>`<div class="onl"><span>${esc(m)}</span><span style="text-align:right">${plata(sis[m])}</span><input class="onIn" data-m="${esc(m)}" data-k="${k}" inputmode="decimal" oninput="difCierre()"><span id="od${k}" style="text-align:right;font-weight:700"></span></div>`).join('')}
   <div class="onl" style="border:0"><b>Total online</b><b style="text-align:right">${plata(totOn)}</b><span></span><span id="odT" style="text-align:right;font-weight:700"></span></div>
@@ -786,6 +788,7 @@ function imprimirResumen(d){if(!d||!d.res)return;const R=d.res,C=d.r;const L=[],
   Object.entries(pm).forEach(([m,v])=>lr(m,plata(v)));
   if(Object.keys(cc).length){hr();l('Cobros de cuenta corriente',24,true);Object.entries(cc).forEach(([m,v])=>lr(m,plata(v)))}
   if(Object.keys(pr).length){hr();l('Propinas (no son venta)',24,true);Object.entries(pr).forEach(([m,v])=>lr(m,plata(v)))}
+  const sol=R.senas_online_lista||[];if(sol.length){hr();l('Señas online (se facturan al retirar)',24,true);sol.forEach(x=>lr((x.nota||'Seña')+' · '+x.medio,plata(x.monto),22))}
   const movs=R.retiros_lista||[];if(movs.length){hr();l('Movimientos de efectivo',24,true);movs.forEach(x=>lr((x.tipo==='proveedor'?'Pago '+(x.proveedor||''):x.tipo==='ingreso'?'Ingreso':'Retiro')+(x.nota?' · '+x.nota:''),(x.tipo==='ingreso'?'+':'−')+plata(x.monto),22))}
   hr();lr('Cambio inicial',plata(R.turno.fondo_inicial));
   if(C){lr('Efectivo esperado',plata(C.efectivo_esperado));lr('Efectivo contado',plata(C.efectivo_contado));lr(Math.abs(C.diferencia)<1?'Cierra justo':(C.diferencia<0?'FALTA':'SOBRA'),plata(Math.abs(C.diferencia)),30);
