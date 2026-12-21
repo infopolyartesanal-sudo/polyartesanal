@@ -742,7 +742,38 @@ html.noche .poly-logo-orbe.alerta::before{animation-duration:1.4s;box-shadow:0 0
 <!-- /tema-noche -->
 </head>
 <body>
+<!-- Cartel grande: falta pastelera / almíbar (mínimos en config: stock_critico_cocina) -->
+<script>
+(function(){
+  var DEF = [{nombre:'Crema pastelera',minimo:1.5,unidad:'kg',uso:'unos 1,2 kg por día'},{nombre:'Almibar',minimo:2,unidad:'L',uso:'1,5 a 2 L por día'}];
+  function num(x){ return String(Math.round(x*10)/10).replace('.',','); }
+  async function revisar(){
+    var el = document.getElementById('critico-cocina'); if (!el || typeof sbSelect !== 'function') return;
+    var items = DEF;
+    try { var c = await sbSelect('config','?clave=eq.stock_critico_cocina&select=valor'); if (c && c[0] && c[0].valor && c[0].valor.items) items = c[0].valor.items; } catch(e){}
+    var rows = [];
+    try { rows = await sbSelect('cocina_stock','?select=id,nombre,heladera,freezer,estante') || []; } catch(e){ return; }
+    var faltan = [];
+    items.forEach(function(it){
+      var r = rows.find(function(x){ return String(x.nombre||x.id).toLowerCase().trim() === String(it.nombre).toLowerCase().trim(); });
+      var hay = r ? (+r.heladera||0) + (+r.freezer||0) + (+r.estante||0) : 0;
+      if (hay < +it.minimo) faltan.push({ it: it, hay: hay });
+    });
+    if (!faltan.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+    el.innerHTML = faltan.map(function(f){
+      var nom = f.it.nombre === 'Almibar' ? 'ALMÍBAR' : String(f.it.nombre).toUpperCase();
+      return '<div style="font-size:26px;font-weight:900;line-height:1.15;letter-spacing:.5px">⚠️ HAY QUE HACER ' + nom + '</div>'
+        + '<div style="font-size:16px;margin:4px 0 10px;opacity:.95">Quedan ' + num(f.hay) + ' ' + f.it.unidad + ' · se usa ' + (f.it.uso||'') + ' · no puede faltar</div>';
+    }).join('') + '<div style="font-size:13px;opacity:.85">Cuando la hagas, cargala en Producción y este cartel se va solo.</div>';
+    el.style.display = 'block';
+  }
+  function iniciar(){ revisar(); setInterval(revisar, 60000); document.addEventListener('visibilitychange', function(){ if (!document.hidden) revisar(); }); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+  window.revisarCriticoCocina = revisar;
+})();
+</script>
 <div id="app">
+<div id="critico-cocina" style="display:none;position:sticky;top:0;z-index:9999;background:#C62828;color:#fff;padding:16px 14px;text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.35);font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;border-radius:12px;margin-bottom:8px;"></div>
 
   <div id="header">
     <div class="logo">🍳</div>
