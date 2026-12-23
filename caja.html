@@ -658,7 +658,8 @@ async function reintentarCAE(id,sinPreg){if(!sinPreg&&!confirm('¿Pedir ahora a 
   catch(e){toast('⚠️ ARCA no la facturó: '+e.message,9000);verVentas()}}
 // ── Ventas anteriores (otros días / turnos cerrados): ver y facturar lo que quedó sin factura. Solo Poly (admin). ──
 function esAdminCaja(){const u=window.POLY_USUARIO||{};return u.rol==='admin'}
-document.addEventListener('poly-usuario',function(){const b=document.getElementById('bVentAnt');if(b)b.style.display=esAdminCaja()?'':'none'});
+function mostrarBtnVentAnt(){const b=document.getElementById('bVentAnt');if(b)b.style.display=esAdminCaja()?'':'none'}
+document.addEventListener('poly-usuario',mostrarBtnVentAnt);mostrarBtnVentAnt();(function(){let n=0;const t=setInterval(function(){mostrarBtnVentAnt();if(esAdminCaja()||++n>20)clearInterval(t)},500)})();
 let VANT={dia:null,soloSF:false};
 async function verVentasAnteriores(dia){if(!esAdminCaja())return toast('Solo Poly puede ver y facturar ventas de turnos anteriores');
   if(dia)VANT.dia=dia;if(!VANT.dia)VANT.dia=diaAR(Date.now()-864e5);
