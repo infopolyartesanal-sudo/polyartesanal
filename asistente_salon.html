@@ -1204,14 +1204,15 @@ function renderStock(filterQ) {
 
 function filterStock(q) { renderStock(q); }
 
-// Solo Micaela Ramos (usuario 'salon') y Poly (admin) pueden tocar el stock a mano, los precios y el Inicial del control
-function puedeEditarStock(){ const u = window.POLY_USUARIO || {}; return u.rol === 'admin' || u.usuario === 'salon' || u.usuario === 'lacroze'; }
+// Pueden tocar el stock a mano, los precios y el Inicial del control: Poly (admin), Micaela Ramos (usuario 'salon')
+// y Allegra solo cuando trabaja en Lacroze (pedido de Poly 23/12/2026). El usuario genérico 'lacroze' ya no puede.
+function puedeEditarStock(){ const u = window.POLY_USUARIO || {}; return u.rol === 'admin' || u.usuario === 'salon' || (u.usuario === 'allegra' && u.local === 'lacroze'); }
 // El usuario se confirma después de que la pantalla ya se dibujó: se vuelve a dibujar para que Micaela/Poly vean los controles de edición
 document.addEventListener('poly-usuario', function(){
   try { if (typeof renderStock === 'function') renderStock(); } catch(e){}
   try { if (typeof renderControlTabla === 'function' && typeof controlState !== 'undefined' && controlState) renderControlTabla(); } catch(e){}
 });
-function sinPermisoStock(){ alert('Solo Micaela puede corregir el stock a mano. Si algo no coincide, avisale a ella o a Poly. Vos podés cargar egresos.'); }
+function sinPermisoStock(){ alert('Solo Micaela (y Allegra en Lacroze) pueden corregir el stock a mano. Si algo no coincide, avisale a ella o a Poly. Vos podés cargar egresos.'); }
 function adjustStock(id, delta) {
   if (!puedeEditarStock()) { sinPermisoStock(); return; }
   conteoSalon(id, { delta: delta });
