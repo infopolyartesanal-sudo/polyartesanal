@@ -1080,6 +1080,8 @@ async function confirmHornear(){
   const merma = peso ? Math.round((leerKg('hm-kg-merma'))*1000)/1000 : Math.max(0, leud-horn);
   if (!(leud > 0) || (!(horn > 0) && !(merma > 0))) { btn.disabled = false; btn.style.opacity = '1'; return noSalio(); }
   if (peso && (horn > KG_MAX_TANDA || merma > KG_MAX_TANDA) && !confirm('¿Seguro que son ' + String(Math.max(horn, merma)).replace('.', ',') + ' kg? Revisá que no sean gramos (ej: 2,5 kg y no 2500).')) { btn.disabled = false; btn.style.opacity = '1'; return; }
+  let filasH = null;
+  if (horn > 0 && !pendingItem.pedido_item_id) { try { filasH = filasDestino(horn); } catch(e){ toast(e.message, 5000); btn.disabled = false; btn.style.opacity = '1'; return; } }
   setStatus('Despachando…');
   let fotoUrl = null;
   if(photoFile){ try { fotoUrl = await uploadFoto(photoFile, pendingItem); } catch(e){ console.warn('foto:', e); } }
@@ -1088,11 +1090,11 @@ async function confirmHornear(){
       // es de un pedido de cliente: se despacha a nombre del pedido (el Salón lo ve como pedido, no como stock suelto)
       await sbFetch('POST', 'rpc/pedido_item_avanzar', { p_item: pendingItem.pedido_item_id, p_estado: 'despachado' });
     } else if(horn > 0){
-      await sbUpsert('salon_recepciones', [{
+      await sbUpsert('salon_recepciones', filasH.map(f => ({
         producto_id: pendingItem.producto_id,
         producto_nombre: pendingItem.producto_nombre || pendingItem.producto_id,
-        cantidad: horn, unidad: peso ? 'kg' : 'u', sector_origen: 'madrugada', destino: 'salon', estado: 'despachado', foto_url: fotoUrl, local: destinoMad
-      }]);
+        cantidad: f.cantidad, unidad: peso ? 'kg' : 'u', sector_origen: 'madrugada', destino: 'salon', estado: 'despachado', foto_url: fotoUrl, local: f.local
+      })));
     }
     if(merma > 0){
       await sbUpsert('mermas', [{
@@ -1104,7 +1106,7 @@ async function confirmHornear(){
     await sbFetch('PATCH', 'cocina_leudado', peso ? { estado:'horneado', horneado_at:new Date().toISOString() } : { estado:'horneado', horneado_at:new Date().toISOString(), cantidad: horn }, '?id=eq.' + encodeURIComponent(pendingItem.id));
     await sbLog('madrugada','horneado','Horneado y despachado al Salón: '+(peso ? latasTxt(leud)+' → '+horn+' kg' : horn)+' '+(pendingItem.producto_nombre||pendingItem.producto_id)+(merma>0?(' (merma '+merma+(peso?' kg':'')+')'):''), horn, pendingItem.producto_id, peso ? 'kg' : 'u');
     const rell = peso ? await descontarComprado(pendingItem.producto_nombre || pendingItem.producto_id, horn + merma) : await descontarRelleno(pendingItem.producto_nombre || pendingItem.producto_id, horn);
-    toast('✅ Despachado al Salón'+(peso?': '+String(horn).replace('.',',')+' kg':'')+(merma>0?(' · merma '+String(merma).replace('.',',')+(peso?' kg':'')):'')+rell);
+    toast('✅ Despachado'+(filasH && filasH.length > 1 ? ' (' + txtFilas(filasH, peso ? 'kg' : 'u') + ')' : ' al Salón')+(peso && !(filasH && filasH.length > 1)?': '+String(horn).replace('.',',')+' kg':'')+(merma>0?(' · merma '+String(merma).replace('.',',')+(peso?' kg':'')):'')+rell);
   } catch(e){ console.error(e); toast('⚠️ Hubo un error, probá de nuevo'); }
   btn.disabled = false; btn.style.opacity = '1';
   closeModal(); setStatus('Listo');
@@ -1139,20 +1141,39 @@ async function loadParaLocal(){
       + '<div style="display:flex;gap:6px;margin-top:10px;">'
       + '<button onclick="mandarAlLocal(' + r.id + ',false)" style="flex:2;background:' + (destinoMad==='lacroze'?'#6A1B9A':'#1B5E20') + ';color:#fff;border:none;border-radius:8px;padding:11px;font-size:14px;font-weight:700;cursor:pointer;">🏪 Todo a ' + NOM_DEST[destinoMad] + '</button>'
       + '<button onclick="mandarAlLocal(' + r.id + ',true)" style="flex:1;background:#E8F5E9;color:#1B5E20;border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;">Una parte</button>'
+      + '<button onclick="repartirAlLocal(' + r.id + ')" style="flex:1;background:#FFF3E0;color:#E65100;border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;">🔀 Repartir</button>'
       + '<button onclick="quitarParaLocal(' + r.id + ')" title="No va al local" style="background:#fff;color:#B71C1C;border:1px solid #FFCDD2;border-radius:8px;padding:11px 12px;font-size:13px;cursor:pointer;">✕</button>'
       + '</div></div>').join(''));
   setStatus('Listo');
   loadRegistroProd();
 }
 
-// Destino de lo que sale del horno: Galván o Lacroze (se ve y se elige en cada ventana de despacho)
+// Destino de lo que sale del horno: Galván, Lacroze o repartido entre los dos (se ve y se elige en cada ventana de despacho)
+let repartoMad = false;
+function elegirDestMad(d){ if (d === 'repartir') { repartoMad = true; } else { repartoMad = false; destinoMad = d; try { localStorage.setItem('mad_destino', d); } catch(e){} } pintarDestinos(); }
 function pintarDestinos(){
+  const btnD = (d, nom, col, on) => '<button type="button" onclick="elegirDestMad(\'' + d + '\')" style="flex:1;padding:11px 6px;border-radius:10px;font-size:14px;font-weight:700;cursor:pointer;border:2px solid ' + col + ';background:' + (on ? col : '#fff') + ';color:' + (on ? '#fff' : col) + ';">' + nom + '</button>';
   document.querySelectorAll('.dest-pick').forEach(el => {
+    const prev = el.querySelector('.dest-lac-q'); const val = prev ? prev.value : '';
     el.innerHTML = '<div style="font-size:13px;font-weight:700;margin-bottom:6px;">¿A qué local va?</div><div style="display:flex;gap:6px;">'
-      + ['galvan','lacroze'].map(d => '<button type="button" onclick="destinoMad=\'' + d + '\';try{localStorage.setItem(\'mad_destino\',\'' + d + '\')}catch(e){};pintarDestinos()" style="flex:1;padding:11px;border-radius:10px;font-size:15px;font-weight:700;cursor:pointer;border:2px solid ' + (d==='lacroze'?'#6A1B9A':'#1B5E20') + ';background:' + (destinoMad===d ? (d==='lacroze'?'#6A1B9A':'#1B5E20') : '#fff') + ';color:' + (destinoMad===d ? '#fff' : (d==='lacroze'?'#6A1B9A':'#1B5E20')) + ';">📍 ' + NOM_DEST[d] + '</button>').join('') + '</div>';
+      + btnD('galvan', '📍 Galván', '#1B5E20', !repartoMad && destinoMad === 'galvan')
+      + btnD('lacroze', '📍 Lacroze', '#6A1B9A', !repartoMad && destinoMad === 'lacroze')
+      + btnD('repartir', '🔀 Repartir', '#E65100', repartoMad) + '</div>'
+      + (repartoMad ? '<div style="display:flex;gap:8px;align-items:center;margin-top:8px;background:#FFF3E0;border-radius:8px;padding:8px 10px;"><span style="font-size:13px;flex:1;">¿Cuánto va a <b>Lacroze</b>? El resto va a <b>Galván</b>.</span><input class="dest-lac-q" inputmode="decimal" autocomplete="off" placeholder="ej: 10" value="' + escMad(val) + '" style="width:90px;padding:9px;font-size:16px;border:1.5px solid #FFB74D;border-radius:8px;text-align:center;"></div>' : '');
   });
-  ['hm-confirm','pm-ok'].forEach(id => { const b = document.getElementById(id); if (b) { b.innerHTML = '<i class="ti ti-send"></i> Despachar a ' + NOM_DEST[destinoMad]; b.style.background = destinoMad==='lacroze' ? '#6A1B9A' : '#1B5E20'; } });
+  ['hm-confirm','pm-ok'].forEach(id => { const b = document.getElementById(id); if (b) { b.innerHTML = '<i class="ti ti-send"></i> Despachar a ' + (repartoMad ? 'los dos locales' : NOM_DEST[destinoMad]); b.style.background = repartoMad ? '#E65100' : destinoMad==='lacroze' ? '#6A1B9A' : '#1B5E20'; } });
 }
+// Arma las filas a mandar según el destino elegido. Repartido: lo que se pone va a Lacroze y el resto a Galván.
+function filasDestino(cant){
+  if (!repartoMad) return [{ local: destinoMad, cantidad: cant }];
+  let inp = null; document.querySelectorAll('.dest-lac-q').forEach(i => { if (i.offsetParent !== null) inp = i; });
+  const lac = Math.round((parseFloat(String(inp ? inp.value : '').replace(',', '.')) || 0) * 1000) / 1000;
+  if (!(lac > 0)) throw new Error('Poné cuánto va a Lacroze (el resto va a Galván)');
+  if (lac > cant) throw new Error('A Lacroze no puede ir más de lo que salió (' + String(cant).replace('.', ',') + ')');
+  const gal = Math.round((cant - lac) * 1000) / 1000;
+  return [{ local: 'lacroze', cantidad: lac }].concat(gal > 0 ? [{ local: 'galvan', cantidad: gal }] : []);
+}
+function txtFilas(f, u){ return f.map(x => NOM_DEST[x.local] + ' ' + String(x.cantidad).replace('.', ',') + (u === 'kg' ? ' kg' : ' u')).join(' + '); }
 document.addEventListener('DOMContentLoaded', () => { try { pintarDestinos(); } catch(e){} });
 let _mandando = false;
 async function mandarAlLocal(id, parte){
@@ -1169,6 +1190,28 @@ async function mandarAlLocal(id, parte){
   try {
     await polyRPC('madrugada_mandar_al_local', { p_id: id, p_cantidad: q, p_destino: destinoMad });
     toast('✅ Mandado a ' + NOM_DEST[destinoMad] + ': ' + fmtCant(q || r.cantidad, r.unidad) + ' ' + (r.producto_nombre || ''));
+  } catch(e){ alert('⚠️ ' + (e.message || e)); }
+  _mandando = false;
+  await loadParaLocal();
+}
+// Reparte una carga entre los dos locales: lo que se pone va a Lacroze y el resto a Galván
+async function repartirAlLocal(id){
+  if (_mandando) return;
+  const r = paraLocal.find(x => x.id === id); if (!r) return;
+  const v = prompt('Repartir ' + (r.producto_nombre || '') + ' (hay ' + fmtCant(r.cantidad, r.unidad) + ').\n¿Cuánto va a LACROZE? El resto va a Galván.');
+  if (v === null) return;
+  const q = Math.round((parseFloat(String(v).replace(',', '.')) || 0) * 1000) / 1000;
+  if (!(q > 0) || q > +r.cantidad){ toast('Poné un número entre 0 y ' + fmtCant(r.cantidad, r.unidad)); return; }
+  _mandando = true; setStatus('Mandando…');
+  try {
+    if (q < +r.cantidad) {
+      await polyRPC('madrugada_mandar_al_local', { p_id: id, p_cantidad: q, p_destino: 'lacroze' });
+      await polyRPC('madrugada_mandar_al_local', { p_id: id, p_cantidad: null, p_destino: 'galvan' });
+      toast('✅ Repartido: Lacroze ' + fmtCant(q, r.unidad) + ' + Galván ' + fmtCant(+r.cantidad - q, r.unidad) + ' ' + (r.producto_nombre || ''), 5000);
+    } else {
+      await polyRPC('madrugada_mandar_al_local', { p_id: id, p_cantidad: null, p_destino: 'lacroze' });
+      toast('✅ Mandado todo a Lacroze: ' + fmtCant(q, r.unidad) + ' ' + (r.producto_nombre || ''));
+    }
   } catch(e){ alert('⚠️ ' + (e.message || e)); }
   _mandando = false;
   await loadParaLocal();
@@ -1429,19 +1472,20 @@ async function confirmarProd(){
   if (porKg && cant > KG_MAX_TANDA && !confirm('¿Seguro que son ' + String(cant).replace('.', ',') + ' kg? Revisá que no sean gramos (ej: 1,5 kg y no 1500).')) return;
   if (!prodOrigen) { toast('Elegí de dónde lo sacaste (freezer, cámara, fermentación o masa del día)'); return; }
   if ((prodOrigen === 'freezer' || prodOrigen === 'camara') && document.getElementById('pm-orig-item') && !(parseFloat(String((document.getElementById('pm-orig-q')||{}).value||'').replace(',', '.')) > 0)) { toast('Poné cuánto sacaste del ' + (prodOrigen === 'freezer' ? 'freezer' : 'la cámara')); return; }
+  let filasP; try { filasP = filasDestino(Math.round(cant * 1000) / 1000); } catch (e) { toast(e.message, 5000); return; }
   const btn = document.getElementById('pm-ok'); btn.disabled = true; btn.style.opacity = '.6'; setStatus('Despachando…');
   const pid = prodSel._libre ? 'mad_' + nrmMad(prodSel.nombre).replace(/[^a-z0-9]+/g, '_') : prodSel._sinReceta ? prodSel.ssId : 'rec_' + prodSel.id;
   let foto = null; if (prodFoto) { try { foto = await uploadFoto(prodFoto, { producto_id: pid }); } catch (e) { console.warn('foto', e); } }
   try {
-    await sbUpsert('salon_recepciones', [{ producto_id: pid, producto_nombre: prodSel.nombre, cantidad: Math.round(cant * 1000) / 1000, unidad: porKg ? 'kg' : 'u',
-      sector_origen: 'madrugada', destino: 'salon', estado: 'despachado', foto_url: foto, local: destinoMad }]);
+    await sbUpsert('salon_recepciones', filasP.map(f => ({ producto_id: pid, producto_nombre: prodSel.nombre, cantidad: f.cantidad, unidad: porKg ? 'kg' : 'u',
+      sector_origen: 'madrugada', destino: 'salon', estado: 'despachado', foto_url: foto, local: f.local })));
     if (!prodSel._sinReceta && document.getElementById('pm-desc').checked) {
       try { await polyRPC('registrar_produccion', { p_sector: 'madrugada', p_producto: prodSel.nombre, p_tandas: 1, p_unidades: cant, p_unidades_por_tanda: null }); } catch (e) { console.warn('insumos', e); }
     }
     await sbLog('madrugada', 'produccion', 'Horneado y despachado al Salón: ' + (porKg ? cant + ' kg' : cant + ' u') + ' ' + prodSel.nombre + (kg && !porKg ? ' (' + kg + ' kg)' : '') + (u && porKg ? ' (' + u + ' u)' : ''), cant, pid, porKg ? 'kg' : 'u');
     const rell = porKg ? await descontarComprado(prodSel.nombre, cant) : await descontarRelleno(prodSel.nombre, cant);
     const orig = await descontarOrigen();
-    toast('✅ Despachado al Salón: ' + String(cant).replace('.', ',') + (porKg ? ' kg' : ' u') + rell + orig, 5000);
+    toast('✅ Despachado: ' + (filasP.length > 1 ? txtFilas(filasP, porKg ? 'kg' : 'u') : NOM_DEST[filasP[0].local] + ' ' + String(cant).replace('.', ',') + (porKg ? ' kg' : ' u')) + rell + orig, 5000);
     cerrarProd();
   } catch (e) { console.error(e); toast('⚠️ Hubo un error, probá de nuevo'); }
   btn.disabled = false; btn.style.opacity = '1'; setStatus('Listo');
