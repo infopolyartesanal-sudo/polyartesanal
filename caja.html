@@ -262,6 +262,7 @@
   <button class="on" onclick="$('#bus').focus()">Mostrador</button>
   <button onclick="pedidosEntregar()" id="bPed">Pedidos</button>
   <button onclick="verVentas()">Ventas del turno</button>
+  <button onclick="verVentasAnteriores()" id="bVentAnt" style="display:none">Ventas anteriores</button>
   <button onclick="notaCredito()">Nota de crédito</button>
   <button onclick="retiroCaja()">Retiro / Ingreso de efectivo</button>
   <button onclick="articuloLibre()">Artículo libre</button>
@@ -655,6 +656,30 @@ async function facturarDespues(id){if(!confirm('¿Facturar ahora la venta #'+id+
 async function reintentarCAE(id,sinPreg){if(!sinPreg&&!confirm('¿Pedir ahora a ARCA la factura de la venta #'+id+'?'))return;toast('Facturando en ARCA…',3000);
   try{const j=await pedirCAE(id);toast('🧾 Factura '+j.letra+' '+String(j.pto_vta).padStart(5,'0')+'-'+String(j.cbte_nro).padStart(8,'0')+' autorizada',5000);await verVentas();reimprimir(id)}
   catch(e){toast('⚠️ ARCA no la facturó: '+e.message,9000);verVentas()}}
+// ── Ventas anteriores (otros días / turnos cerrados): ver y facturar lo que quedó sin factura. Solo Poly (admin). ──
+function esAdminCaja(){const u=window.POLY_USUARIO||{};return u.rol==='admin'}
+document.addEventListener('poly-usuario',function(){const b=document.getElementById('bVentAnt');if(b)b.style.display=esAdminCaja()?'':'none'});
+let VANT={dia:null,soloSF:false};
+async function verVentasAnteriores(dia){if(!esAdminCaja())return toast('Solo Poly puede ver y facturar ventas de turnos anteriores');
+  if(dia)VANT.dia=dia;if(!VANT.dia)VANT.dia=diaAR(Date.now()-864e5);
+  const ini=new Date(VANT.dia+'T00:00:00-03:00').toISOString(),fin=new Date(new Date(VANT.dia+'T00:00:00-03:00').getTime()+864e5).toISOString();
+  const v=await api('ventas?select=id,created_at,total,estado,cliente_nombre,cliente_doc,pagos,fiscal_estado,fiscal_error,cbte_tipo,pto_vta,cbte_nro,remito_nro,usuario,local,ventas_items(nombre,cantidad,unidad)&created_at=gte.'+ini+'&created_at=lt.'+fin+(VANT.soloSF?'&estado=eq.ok&fiscal_estado=in.(sin_facturar,error,pendiente)':'')+'&order=id.asc');
+  const ok=v.filter(x=>x.estado==='ok'),sf=ok.filter(x=>x.fiscal_estado!=='autorizada');
+  modal(`<h3>📅 Ventas anteriores</h3>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+      <label>Día <input type="date" value="${VANT.dia}" max="${diaAR(Date.now())}" onchange="verVentasAnteriores(this.value)"></label>
+      <label style="font-size:13px"><input type="checkbox" ${VANT.soloSF?'checked':''} onchange="VANT.soloSF=this.checked;verVentasAnteriores()"> Solo sin factura</label>
+      <span class="muted" style="font-size:13px">${ok.length} ventas · ${plata(ok.reduce((a,x)=>a+(+x.total),0))} · sin factura: ${sf.length}</span></div>
+    <div style="max-height:58vh;overflow:auto">${v.map(x=>`<div class="vt" style="${x.estado!=='ok'?'opacity:.45;text-decoration:line-through':''}"><b>#${x.id}</b><span class="muted">${new Date(x.created_at).toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}${x.local==='lacroze'?' · Lacroze':''}</span>
+      <span style="font-size:13px">${esc((x.ventas_items||[]).map(i=>i.nombre).join(', ').slice(0,70))}${x.cliente_nombre?' · '+esc(x.cliente_nombre):''}<br><span class="muted">${(x.pagos||[]).map(p=>p.medio).join(' + ')}${x.usuario?' · '+esc(x.usuario):''}</span>${x.estado==='ok'&&x.fiscal_estado==='sin_facturar'?' <span class="tag sf">SIN FACTURA</span>':''}${x.estado==='ok'&&['error','pendiente'].includes(x.fiscal_estado)?` <span class="tag sf" style="background:var(--rojo);color:#fff" title="${esc(x.fiscal_error||'')}">SIN CAE</span>`:''}${x.fiscal_estado==='autorizada'?` <span class="muted" style="font-size:11px">Fact. ${x.cbte_tipo===1?'A':'B'} ${String(x.pto_vta).padStart(5,'0')}-${String(x.cbte_nro).padStart(8,'0')}</span>`:''}</span>
+      <b style="text-align:right">${plata(x.total)}</b><span style="text-align:right">${x.estado==='ok'&&x.fiscal_estado!=='autorizada'?`<button class="tb" onclick="facturarAnterior(${x.id})" title="Facturar ahora">🧾</button>`:''}</span></div>`).join('')||'<p class="muted">No hay ventas ese día.</p>'}</div>
+    <div class="acc"><button class="b-no" onclick="cerrar()">Cerrar</button></div>`);window._vAnt=v}
+async function facturarAnterior(id){const x=(window._vAnt||[]).find(v=>v.id===id);if(!x)return;
+  if(!confirm('¿Facturar en ARCA la venta #'+id+(x.cliente_nombre?' de '+x.cliente_nombre:'')+' por '+plata(x.total)+'?'))return;toast('Facturando en ARCA…',3000);
+  try{if(x.fiscal_estado==='sin_facturar'){const r=await rpc('caja_facturar_venta',{p_id:id});if(r.fiscal_estado==='prueba'){toast('La caja está en modo prueba: no se facturó',5000);return verVentasAnteriores()}}
+    const j=await pedirCAE(id);toast('🧾 Factura '+j.letra+' '+String(j.pto_vta).padStart(5,'0')+'-'+String(j.cbte_nro).padStart(8,'0')+' autorizada',6000)}
+  catch(e){toast('⚠️ ARCA no la facturó: '+e.message,9000)}
+  verVentasAnteriores()}
 function diaAR(f){return new Date(f).toLocaleDateString('sv-SE',{timeZone:'America/Argentina/Buenos_Aires'})}
 async function anular(id){const x=(window._ventas||[]).find(v=>v.id===id);if(x&&x.fiscal_estado==='autorizada')return ncDeVenta(id);const m=prompt('¿Por qué se anula la venta #'+id+'? (vuelve el stock al Salón)');if(m===null)return;
   try{await rpc('caja_anular',{p_id:id,p_motivo:m||'sin motivo'});toast('Venta #'+id+' anulada');await estadoTurno();verVentas()}catch(e){toast('⚠️ '+e.message,6000)}}
