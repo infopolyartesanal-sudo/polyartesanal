@@ -2482,13 +2482,15 @@ adjustStock = async function(name, dep, delta) {
     '.pc-ped{border:1px solid #eee;border-radius:12px;padding:12px;margin-bottom:10px}.pc-ped.r{border-color:#ef9a9a;background:#fff5f5}.pc-ped.n{border-color:#ffcc80;background:#fffaf2}' +
     '.pc-it{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px dashed #eee}.pc-it b{flex:1 1 100%;font-size:15px}' +
     '.pc-btn{border:0;border-radius:8px;padding:9px 11px;font:700 13px system-ui,sans-serif;cursor:pointer;color:#fff;white-space:nowrap}' +
+    /* la solapa Pedidos se desliza entera: con carteles arriba, los pedidos no quedan aplastados */
+    '[id^="panel-pedidos"]{overflow-y:auto !important}[id^="panel-pedidos"]>*{flex:0 0 auto !important;max-height:none !important;overflow:visible !important}' +
     /* modo noche: letra clara sobre tarjetas oscuras (antes quedaba negro sobre negro) */
     'html.noche #pc-box{background:#111f16;color:#eaf2ec;border:1px solid #2f5a3e}' +
     'html.noche .pc-ped{background:#1a3324;color:#f2f7f3 !important;border-color:#3d7050}html.noche .pc-ped.r{background:#451c1c;border-color:#e57373}html.noche .pc-ped.n{background:#42300f;border-color:#ffb74d}' +
     'html.noche .pc-it{border-top-color:rgba(255,255,255,.25)}' +
     'html.noche .pc-ped [style*="color:#555"]{color:#dbe6de !important}html.noche .pc-ped span[style*="color:#1565C0"]{color:#9cc9ff !important}' +
     'html.noche .pc-ped span[style*="color:#C62828"]{color:#ffb3b3 !important}html.noche .pc-ped span[style*="color:#E65100"]{color:#ffcc80 !important}html.noche .pc-ped span[style*="color:#2E7D32"]{color:#9be0a0 !important}' +
-    'html.noche #pc-tab [style*="color:#222"],html.noche #pc-tab button[style*="color:#444"]{color:#eaf2ec !important}';
+    'html.noche #pc-tab [style*="color:#222"],html.noche #pc-tab button[style*="color:#444"]{color:#eaf2ec !important}html.noche #pc-tab [style*="background:#fff"]{background:#1a3324 !important}';
   document.head.appendChild(css);
 
   function montar() {
