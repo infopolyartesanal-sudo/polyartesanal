@@ -3592,6 +3592,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')cerrarModal()});
         '<button class="pw-b" style="width:100%" id="pw-ok' + id + '">Confirmar pedido #' + p.numero + '</button></div>');
       c.querySelector('.pw-f').style.display = 'none';
       document.getElementById('pw-ok' + id).onclick = function () {
+        var maxS = (+p.total || 0) + (p.envio ? (+document.getElementById('pw-e' + id).value || 0) : 0);
+        if (maxS > 0 && (+document.getElementById('pw-s' + id).value || 0) > maxS + 0.009) { alert('La seña es mayor que el total del pedido (' + plata(maxS) + '). Poné solo lo que dejó el cliente.'); return; }
         var bt = this; bt.disabled = true;
         /* Se abre la pestaña de WhatsApp ya (con el toque) para que el navegador no la bloquee; el mensaje se carga al confirmar */
         var win = null; if (wa(p.telefono)) try { win = window.open('', '_blank'); if (win) win.document.write('<p style="font:16px system-ui;padding:20px">Confirmando pedido y abriendo WhatsApp…</p>'); } catch (x) { win = null; }

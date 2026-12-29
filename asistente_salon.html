@@ -3030,7 +3030,8 @@ function renderTareas(){
       '<div class="pcs-lb">Productos *</div><input id="pcs-bus" class="pcs-in" placeholder="🔎 Buscar producto (ej: torta, medialunas, empanadas)" oninput="pcsBuscar()" autocomplete="off">' +
       '<div id="pcs-res" style="max-height:200px;overflow-y:auto;border:1px solid #eee;border-radius:8px;display:none;margin:-4px 0 8px"></div>' +
       '<div id="pcs-car"></div>' +
-      '<div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><div class="pcs-lb">Seña</div><input id="pcs-sena" class="pcs-in" type="number" inputmode="decimal" placeholder="0" oninput="pcsTotales()"></div><div style="flex:1"><div class="pcs-lb">Pagó la seña con</div><select id="pcs-medio" class="pcs-in"><option value="">—</option><option>Efectivo</option><option>Mercado Pago / QR</option><option>Transferencia</option><option>Débito</option><option>Crédito</option></select></div></div>' +
+      '<div style="display:flex;gap:8px;margin-top:8px"><div style="flex:1"><div class="pcs-lb">Seña que deja</div><input id="pcs-sena" class="pcs-in" type="number" inputmode="decimal" placeholder="0" oninput="pcsTotales()"></div><div style="flex:1"><div class="pcs-lb">Pagó la seña con</div><select id="pcs-medio" class="pcs-in" onchange="pcsTotales()"><option value="">—</option><option>Efectivo</option><option>Mercado Pago / QR</option><option>Transferencia</option><option>Débito</option><option>Crédito</option></select></div></div>' +
+      '<div id="pcs-recw" style="display:none"><div class="pcs-lb">Con cuánto paga (opcional, para calcular el vuelto)</div><input id="pcs-rec" class="pcs-in" type="number" inputmode="decimal" placeholder="Ej: 20000" oninput="pcsTotales()"><div id="pcs-vto" style="font-size:14px;margin:-2px 0 8px"></div></div>' +
       '<div class="pcs-lb">Notas (dedicatoria, sin TACC, decoración…)</div><input id="pcs-not" class="pcs-in">' +
       '<div id="pcs-tot" style="background:#faf5ff;border-radius:10px;padding:10px;margin:6px 0 12px;font-size:14px"></div>' +
       '<button id="pcs-ok" class="pcs-b" style="width:100%;padding:14px;font-size:15px" onclick="pcsGuardar()">✅ Guardar y avisar a los sectores</button>';
@@ -3077,7 +3078,11 @@ function renderTareas(){
   };
   window.pcsTotales = function () {
     var t = carrito.reduce(function (a, c) { return a + c.cantidad * c.precio; }, 0), s = +((document.getElementById('pcs-sena') || {}).value) || 0;
-    var el = document.getElementById('pcs-tot'); if (el) el.innerHTML = '<span style="font-weight:700;color:' + LISTAS[lista][2] + '">Lista ' + LISTAS[lista][0] + '</span> · Total <b>' + plata(t) + '</b> · Seña ' + plata(s) + ' · Saldo a cobrar <b>' + plata(t - s) + '</b>';
+    var el = document.getElementById('pcs-tot'); if (el) el.innerHTML = '<span style="font-weight:700;color:' + LISTAS[lista][2] + '">Lista ' + LISTAS[lista][0] + '</span> · Total <b>' + plata(t) + '</b> · Seña ' + plata(s) + ' · Saldo a cobrar al retirar <b>' + plata(Math.max(0, t - s)) + '</b>' + (t > 0 && s > t + 0.009 ? '<div style="color:#C62828;font-weight:700;margin-top:4px">⚠️ La seña es mayor que el total. Poné solo lo que deja, no el billete.</div>' : '');
+    var w = document.getElementById('pcs-recw'), ef = (document.getElementById('pcs-medio') || {}).value === 'Efectivo'; if (!w) return;
+    w.style.display = ef ? 'block' : 'none';
+    var rec = +document.getElementById('pcs-rec').value || 0, vt = document.getElementById('pcs-vto');
+    vt.innerHTML = !ef || !rec ? '' : rec < s ? '<span style="color:#C62828">Falta plata para esa seña</span>' : 'Vuelto: <b>' + plata(rec - s) + '</b> · A la caja entran <b>' + plata(s) + '</b>';
   };
   window.pcsGuardar = function () {
     var v = function (id) { return (document.getElementById(id).value || '').trim(); };
@@ -3087,6 +3092,10 @@ function renderTareas(){
     if (document.getElementById('pcs-env').checked && !v('pcs-dir')) return aviso('Falta la dirección de entrega');
     if (!items.length) return aviso('Agregá al menos un producto');
     if (+v('pcs-sena') > 0 && !v('pcs-medio')) return aviso('Elegí con qué pagó la seña');
+    var totP = items.reduce(function (a, c) { return a + c.cantidad * c.precio; }, 0);
+    if (+v('pcs-sena') < 0) return aviso('La seña no puede ser negativa');
+    if (totP > 0 && +v('pcs-sena') > totP + 0.009) return aviso('La seña (' + plata(+v('pcs-sena')) + ') es mayor que el total (' + plata(totP) + '). Poné solo lo que deja, sin contar el vuelto');
+    if (v('pcs-medio') === 'Efectivo' && +v('pcs-rec') > 0 && +v('pcs-rec') < +v('pcs-sena')) return aviso('Con lo que paga no alcanza para esa seña');
     var sinP = items.filter(function (c) { return !c.precio; });
     if (sinP.length && !confirm('Estos productos no tienen precio en la lista ' + LISTAS[lista][0] + ': ' + sinP.map(function (c) { return c.producto; }).join(', ') + '.\n¿Guardar igual con precio $0?')) return;
     var b = document.getElementById('pcs-ok'); b.disabled = true; b.textContent = 'Guardando…';
@@ -3374,6 +3383,8 @@ function renderTareas(){
         '<button class="pw-b" style="width:100%" id="pw-ok' + id + '">Confirmar pedido #' + p.numero + '</button></div>');
       c.querySelector('.pw-f').style.display = 'none';
       document.getElementById('pw-ok' + id).onclick = function () {
+        var maxS = (+p.total || 0) + (p.envio ? (+document.getElementById('pw-e' + id).value || 0) : 0);
+        if (maxS > 0 && (+document.getElementById('pw-s' + id).value || 0) > maxS + 0.009) { alert('La seña es mayor que el total del pedido (' + plata(maxS) + '). Poné solo lo que dejó el cliente.'); return; }
         var bt = this; bt.disabled = true;
         /* Se abre la pestaña de WhatsApp ya (con el toque) para que el navegador no la bloquee; el mensaje se carga al confirmar */
         var win = null; if (wa(p.telefono)) try { win = window.open('', '_blank'); if (win) win.document.write('<p style="font:16px system-ui;padding:20px">Confirmando pedido y abriendo WhatsApp…</p>'); } catch (x) { win = null; }

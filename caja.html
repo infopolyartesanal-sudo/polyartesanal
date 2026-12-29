@@ -741,7 +741,7 @@ async function cerrarTurno(){let r;try{r=await rpc('caja_resumen')}catch(e){retu
   const esperado=(+r.turno.fondo_inicial||0)+ef+ccef-ncef-ret-propCaja;
   const so=r.senas_online||{},totSO=Object.values(so).reduce((a,b)=>a+(+b||0),0);
   const sis={};MEDIOS_ON.forEach(m=>sis[m]=(+pm[m]||0)+(+cc[m]||0)-(+nc[m]||0)+(+pr[m]||0)+(+so[m]||0));
-  Object.keys(pm).concat(Object.keys(pr)).forEach(m=>{if(!['Efectivo','Cuenta corriente'].includes(m)&&!(m in sis))sis[m]=(+pm[m]||0)+(+cc[m]||0)-(+nc[m]||0)+(+pr[m]||0)});
+  Object.keys(pm).concat(Object.keys(pr)).forEach(m=>{if(!['Efectivo','Cuenta corriente',SENA].includes(m)&&!(m in sis))sis[m]=(+pm[m]||0)+(+cc[m]||0)-(+nc[m]||0)+(+pr[m]||0)});
   const totOn=Object.values(sis).reduce((a,b)=>a+b,0);
   CIERRE={esperado,sis,r};
   const desde=new Date(r.turno.abierto_at);const dias=Math.floor((Date.now()-desde)/864e5);
@@ -750,6 +750,7 @@ async function cerrarTurno(){let r;try{r=await rpc('caja_resumen')}catch(e){retu
   <div class="resu"><span>Ventas</span><b>${r.ventas}</b></div><div class="resu"><span>Total vendido</span><b>${plata(r.total)}</b></div>
   <div class="resu"><span>💵 Venta en efectivo</span><span>${plata(ef)}</span></div>
   <div class="resu"><span>📱 Venta online (QR, transferencia, tarjetas)</span><span>${plata(Object.keys(sis).reduce((a,m)=>a+(+pm[m]||0),0))}</span></div>
+  ${+pm[SENA]?`<div class="resu"><span class="muted">📦 Señas ya cobradas antes, de pedidos entregados (no entra plata ahora)</span><span class="muted">${plata(pm[SENA])}</span></div>`:''}
   ${pm['Cuenta corriente']?`<div class="resu"><span class="muted">A cuenta corriente (no entra plata)</span><span>${plata(pm['Cuenta corriente'])}</span></div>`:''}
   ${Object.keys(cc).length?`<div class="resu"><span class="muted">Cobros de cuenta corriente</span><span>${Object.entries(cc).map(([m,v])=>esc(m)+' '+plata(v)).join(' · ')}</span></div>`:''}
   ${+r.retiros?`<div class="resu"><span class="muted">Retiros y pagos a proveedores (salió efectivo)</span><span style="color:var(--rojo)">−${plata(r.retiros)}</span></div>`:''}
@@ -813,7 +814,8 @@ function imprimirResumen(d){if(!d||!d.res)return;const R=d.res,C=d.r;const L=[],
   l('Turno '+R.turno.turno+' · abrió '+(R.turno.abierto_por||'')+' '+new Date(R.turno.abierto_at).toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}));
   l((C?'Cerró ':'Impreso ')+new Date().toLocaleString('es-AR',{dateStyle:'short',timeStyle:'short'}));hr();
   lr('Ventas',String(R.ventas));lr('TOTAL VENDIDO',plata(R.total),32);hr();
-  Object.entries(pm).forEach(([m,v])=>lr(m,plata(v)));
+  Object.entries(pm).filter(([m])=>m!==SENA).forEach(([m,v])=>lr(m,plata(v)));
+  if(+pm[SENA])lr('Señas ya cobradas antes (no entra ahora)',plata(pm[SENA]),22);
   if(Object.keys(cc).length){hr();l('Cobros de cuenta corriente',24,true);Object.entries(cc).forEach(([m,v])=>lr(m,plata(v)))}
   if(Object.keys(pr).length){hr();l('Propinas (no son venta)',24,true);Object.entries(pr).forEach(([m,v])=>lr(m,plata(v)))}
   const sol=R.senas_online_lista||[];if(sol.length){hr();l('Señas online (se facturan al retirar)',24,true);sol.forEach(x=>lr((x.nota||'Seña')+' · '+x.medio,plata(x.monto),22))}
